@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ladyada-eagleclaw/arduino_core_ch32
-          ref: 55bc5962abefc6dd1ed2618f9ba80cbdf6f4fddd
+          ref: 81b65f5df50c964dd69e1016573b2191ae7cddb7
           path: sketchbook/hardware/ch32-local/ch32v
           submodules: true
           persist-credentials: false
