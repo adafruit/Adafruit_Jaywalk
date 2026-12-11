@@ -43,12 +43,18 @@ jobs:
           ref: 21f1a383075345451d5dd911247ade1deade8021
           path: deps/Adafruit_TinyUSB_Arduino
           persist-credentials: false
-      - name: Install the compiler tools and NeoPixel
+      - name: Get Adafruit NeoPixel
+        uses: actions/checkout@v4
+        with:
+          repository: adafruit/Adafruit_NeoPixel
+          ref: 1.16.0
+          path: sketchbook/libraries/Adafruit_NeoPixel
+          persist-credentials: false
+      - name: Install the compiler tools
         run: |
           index=https://github.com/ch32-community/board_manager_files/raw/main/package_ch32-community_index.json
           arduino-cli core update-index --additional-urls "$index"
           arduino-cli core install ch32-community:ch32v@1.4.261202 --additional-urls "$index"
-          arduino-cli lib install "Adafruit NeoPixel@1.16.0"
       - name: Compile the CMSIS-DAP probe
         env:
           TARGET: ${{ matrix.target }}
