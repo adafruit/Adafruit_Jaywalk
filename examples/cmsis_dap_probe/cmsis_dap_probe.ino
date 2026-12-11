@@ -89,19 +89,6 @@ void setup() {
 
 void loop() {
   usb_dap.task();
-#ifdef DAP_JAYWALK_UF2
-  static bool touch1200Armed = false;
-  if (Serial.baud() != 1200) {
-    touch1200Armed = false;
-  } else if (Serial.dtr()) {
-    touch1200Armed = true;
-  } else if (touch1200Armed) {
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_BKP | RCC_APB1Periph_PWR, ENABLE);
-    PWR->CTLR |= PWR_CTLR_DBP;
-    BKP->DATAR10 = 0xf016; // TinyUF2 double-tap magic.
-    NVIC_SystemReset();
-  }
-#endif
 #if !defined(PIN_DAP_SWDIO)
   bridge.task();
 #endif

@@ -2,7 +2,7 @@
 
 Turn an Adafruit Jaywalk into a CMSIS-DAP v2 USB debug probe. OpenOCD can use the 10-pin header for SWD or four-wire JTAG. pyOCD can use SWD and read UART-encoded SWO trace. The 96 MHz TinyUF2 firmware supports nominal 1, 2 and 4 MHz debug clocks.
 
-The probe appears over USB as **Jaywalk UART CMSIS-DAP** (`239A:8189`). Yellow TX pulses during debug transfers and RX pulses when the target returns data. The CMSIS-DAP example also builds for the QT Py CH32V203, where it offers SWD and a USB-to-UART bridge. On Jaywalk, the serial port supports 1200-baud bootloader entry.
+The probe appears over USB as **Jaywalk UART CMSIS-DAP** (`239A:8189`). Yellow TX pulses during debug transfers and RX pulses when the target returns data. The CMSIS-DAP example also builds for the QT Py CH32V203, where it offers SWD and a USB-to-UART bridge. On Jaywalk, opening and closing the serial port at 1200 baud enters TinyUF2 when the installed Adafruit TinyUSB library includes [CH32 1200-baud touch support](https://github.com/adafruit/Adafruit_TinyUSB_Arduino/pull/653).
 
 ## Build and upload
 
