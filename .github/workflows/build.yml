@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ladyada-eagleclaw/arduino_core_ch32
-          ref: 81b65f5df50c964dd69e1016573b2191ae7cddb7
+          ref: 1d54cc80b698286a84b02f7c9403b12ad771be20
           path: sketchbook/hardware/ch32-local/ch32v
           submodules: true
           persist-credentials: false
@@ -65,3 +65,10 @@ jobs:
       - name: Check the TinyUF2 output
         if: matrix.target == 'adafruit_jaywalk'
         run: test -s "$RUNNER_TEMP/build/cmsis_dap_probe.ino.uf2"
+      - name: Share the Jaywalk UF2
+        if: matrix.target == 'adafruit_jaywalk'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jaywalk-cmsis-dap-uf2
+          path: ${{ runner.temp }}/build/cmsis_dap_probe.ino.uf2
+          if-no-files-found: error

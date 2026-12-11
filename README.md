@@ -14,12 +14,14 @@ The probe appears over USB as **Jaywalk UART CMSIS-DAP** (`239A:8189`). Yellow T
 
 2. Install this repository in your Arduino sketchbook's `libraries` folder, along with **Adafruit NeoPixel** and **Adafruit TinyUSB Library**. CI uses NeoPixel 1.16.0 and the [CH32-capable TinyUSB revision](https://github.com/adafruit/Adafruit_TinyUSB_Arduino/commit/21f1a383075345451d5dd911247ade1deade8021).
 3. Open [cmsis_dap_probe](examples/cmsis_dap_probe/cmsis_dap_probe.ino). Select **Adafruit Jaywalk**. Its defaults select the 96 MHz internal clock, TinyUSB and **TinyUF2 (USB drive)**.
-4. With TinyUF2 installed, double-click RESET to mount **DAPBOOT**, select that drive as the upload port, and upload the sketch.
+4. With [TinyUF2 for Jaywalk](https://github.com/adafruit/tinyuf2/tree/master/ports/ch32v20x/boards/adafruit_ch32v203_dap) installed, double-click RESET to mount **DAPBOOT**, select that drive as the upload port, and upload the sketch.
 
 From the repository root, the equivalent build is
 
 ```sh
 arduino-cli compile --library . --fqbn ch32-local:ch32v:adafruit_jaywalk examples/cmsis_dap_probe
 ```
+
+To flash a CI build, open a successful [Build probe firmware run](https://github.com/adafruit/Adafruit_Jaywalk/actions/workflows/build.yml) for the revision you want. Download and unzip **jaywalk-cmsis-dap-uf2**, double-click RESET and copy the `.uf2` file onto **DAPBOOT**.
 
 The probe firmware and Free-DAP-derived engine were brought over from [Adafruit_DAP #66](https://github.com/adafruit/Adafruit_DAP/pull/66). The library includes the engine it builds against. See the [license](license.txt) for attribution and redistribution terms.
