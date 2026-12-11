@@ -36,20 +36,15 @@ jobs:
           path: sketchbook/hardware/ch32-local/ch32v
           submodules: true
           persist-credentials: false
-      - name: Get TinyUSB with CH32 support
-        uses: actions/checkout@v4
-        with:
-          repository: adafruit/Adafruit_TinyUSB_Arduino
-          ref: 21f1a383075345451d5dd911247ade1deade8021
-          path: deps/Adafruit_TinyUSB_Arduino
-          persist-credentials: false
-      - name: Get Adafruit NeoPixel
-        uses: actions/checkout@v4
-        with:
-          repository: adafruit/Adafruit_NeoPixel
-          ref: 1.16.0
-          path: sketchbook/libraries/Adafruit_NeoPixel
-          persist-credentials: false
+      - name: Get the latest TinyUSB and NeoPixel releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for repo in Adafruit_TinyUSB_Arduino Adafruit_NeoPixel; do
+            tag=$(gh release view --repo "adafruit/$repo" --json tagName --jq .tagName)
+            echo "Building with $repo $tag"
+            git clone --quiet --depth 1 --branch "$tag" "https://github.com/adafruit/$repo.git" "deps/$repo"
+          done
       - name: Install the compiler tools
         run: |
           index=https://github.com/ch32-community/board_manager_files/raw/main/package_ch32-community_index.json
@@ -60,7 +55,7 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           arduino-cli compile --fqbn "ch32-local:ch32v:$TARGET" \
-            --library Jaywalk --library deps/Adafruit_TinyUSB_Arduino \
+            --library Jaywalk --libraries deps \
             --build-path "$RUNNER_TEMP/build" Jaywalk/examples/cmsis_dap_probe
       - name: Check the TinyUF2 output
         if: matrix.target == 'adafruit_jaywalk'
