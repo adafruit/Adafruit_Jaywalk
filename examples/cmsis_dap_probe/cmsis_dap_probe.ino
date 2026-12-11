@@ -15,7 +15,7 @@
 // Its USB serial port supports 1200-baud touch to enter TinyUF2; the QT Py
 // UART bridge is disabled because PA2/PA3 are VTREF/SWO on this adapter.
 //
-// Tools > USB support: "Adafruit TinyUSB with USBD".
+// Jaywalk enables USB by default. On QT Py, select "Adafruit TinyUSB with USBD".
 // NeoPixel: blue = waiting for the PC, green = ready, white flicker = SWD
 // commands, purple flicker = UART traffic.
 

@@ -17,45 +17,45 @@ jobs:
       matrix:
         include:
           - board: Jaywalk TinyUF2
-            options: pnum=CH32V203G6_ADAFRUIT_DAP_UF2,upload_method=uf2Method
+            target: adafruit_jaywalk
           - board: QT Py CH32V203
-            options: pnum=CH32V203G6_ADAFRUIT_QTPY
+            target: CH32V20x_EVT:pnum=CH32V203G6_ADAFRUIT_QTPY,usb=tinyusb_usbd,clock=96MHz_HSI
     env:
-      CORE_VERSION: 1.3.261109
+      ARDUINO_DIRECTORIES_USER: ${{ github.workspace }}/sketchbook
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: Jaywalk
       - uses: arduino/setup-arduino-cli@v2
-      - name: Get Jaywalk board files
-        if: matrix.board == 'Jaywalk TinyUF2'
+      # Use this public board definition until it ships in Boards Manager.
+      - name: Get the CH32 core with Jaywalk support
         uses: actions/checkout@v4
         with:
-          repository: ladyada-eagleclaw/Adafruit_Arduino_Tester_Code
-          ref: b3112448f4f3a4873d080d464935a22faba5fd50
-          path: .ci-support/boards
-          sparse-checkout: DevBoards/CH32V203_DAP_UART/board
+          repository: ladyada-eagleclaw/arduino_core_ch32
+          ref: 55bc5962abefc6dd1ed2618f9ba80cbdf6f4fddd
+          path: sketchbook/hardware/ch32-local/ch32v
+          submodules: true
           persist-credentials: false
       - name: Get TinyUSB with CH32 support
         uses: actions/checkout@v4
         with:
           repository: adafruit/Adafruit_TinyUSB_Arduino
           ref: 21f1a383075345451d5dd911247ade1deade8021
-          path: .ci-support/Adafruit_TinyUSB_Arduino
+          path: deps/Adafruit_TinyUSB_Arduino
           persist-credentials: false
-      - name: Install the CH32 core and NeoPixel
+      - name: Install the compiler tools and NeoPixel
         run: |
-          # The upstream index filename has an extra "m". Use the package name locally.
-          index="$RUNNER_TEMP/package_ch32-community_index.json"
-          curl -fsSL --retry 3 https://raw.githubusercontent.com/ch32-community/board_manager_files/main/package_ch32-commmunity_index.json -o "$index"
-          arduino-cli core update-index --additional-urls "file://$index"
-          arduino-cli core install "ch32-community:ch32v@$CORE_VERSION" --additional-urls "file://$index"
+          index=https://github.com/ch32-community/board_manager_files/raw/main/package_ch32-community_index.json
+          arduino-cli core update-index --additional-urls "$index"
+          arduino-cli core install ch32-community:ch32v@1.4.261202 --additional-urls "$index"
           arduino-cli lib install "Adafruit NeoPixel@1.16.0"
-      - name: Install the Jaywalk board profile
-        if: matrix.board == 'Jaywalk TinyUF2'
-        run: cp -a .ci-support/boards/DevBoards/CH32V203_DAP_UART/board/. "$HOME/.arduino15/packages/ch32-community/hardware/ch32v/$CORE_VERSION/"
       - name: Compile the CMSIS-DAP probe
         env:
-          BOARD_OPTIONS: ${{ matrix.options }}
+          TARGET: ${{ matrix.target }}
         run: |
-          arduino-cli compile --library . --library .ci-support/Adafruit_TinyUSB_Arduino \
-            --fqbn "ch32-community:ch32v:CH32V20x_EVT:$BOARD_OPTIONS,usb=tinyusb_usbd,clock=96MHz_HSI" \
-            examples/cmsis_dap_probe
+          arduino-cli compile --fqbn "ch32-local:ch32v:$TARGET" \
+            --library Jaywalk --library deps/Adafruit_TinyUSB_Arduino \
+            --build-path "$RUNNER_TEMP/build" Jaywalk/examples/cmsis_dap_probe
+      - name: Check the TinyUF2 output
+        if: matrix.target == 'adafruit_jaywalk'
+        run: test -s "$RUNNER_TEMP/build/cmsis_dap_probe.ino.uf2"
