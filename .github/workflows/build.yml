@@ -1,0 +1,61 @@
+name: Build probe firmware
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.board }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: Jaywalk TinyUF2
+            options: pnum=CH32V203G6_ADAFRUIT_DAP_UF2,upload_method=uf2Method
+          - board: QT Py CH32V203
+            options: pnum=CH32V203G6_ADAFRUIT_QTPY
+    env:
+      CORE_VERSION: 1.3.261109
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Get Jaywalk board files
+        if: matrix.board == 'Jaywalk TinyUF2'
+        uses: actions/checkout@v4
+        with:
+          repository: ladyada-eagleclaw/Adafruit_Arduino_Tester_Code
+          ref: b3112448f4f3a4873d080d464935a22faba5fd50
+          path: .ci-support/boards
+          sparse-checkout: DevBoards/CH32V203_DAP_UART/board
+          persist-credentials: false
+      - name: Get TinyUSB with CH32 support
+        uses: actions/checkout@v4
+        with:
+          repository: adafruit/Adafruit_TinyUSB_Arduino
+          ref: 21f1a383075345451d5dd911247ade1deade8021
+          path: .ci-support/Adafruit_TinyUSB_Arduino
+          persist-credentials: false
+      - name: Install the CH32 core and NeoPixel
+        run: |
+          # The upstream index filename has an extra "m". Use the package name locally.
+          index="$RUNNER_TEMP/package_ch32-community_index.json"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/ch32-community/board_manager_files/main/package_ch32-commmunity_index.json -o "$index"
+          arduino-cli core update-index --additional-urls "file://$index"
+          arduino-cli core install "ch32-community:ch32v@$CORE_VERSION" --additional-urls "file://$index"
+          arduino-cli lib install "Adafruit NeoPixel@1.16.0"
+      - name: Install the Jaywalk board profile
+        if: matrix.board == 'Jaywalk TinyUF2'
+        run: cp -a .ci-support/boards/DevBoards/CH32V203_DAP_UART/board/. "$HOME/.arduino15/packages/ch32-community/hardware/ch32v/$CORE_VERSION/"
+      - name: Compile the CMSIS-DAP probe
+        env:
+          BOARD_OPTIONS: ${{ matrix.options }}
+        run: |
+          arduino-cli compile --library . --library .ci-support/Adafruit_TinyUSB_Arduino \
+            --fqbn "ch32-community:ch32v:CH32V20x_EVT:$BOARD_OPTIONS,usb=tinyusb_usbd,clock=96MHz_HSI" \
+            examples/cmsis_dap_probe
