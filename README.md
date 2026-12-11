@@ -24,4 +24,6 @@ arduino-cli compile --library . --fqbn ch32-local:ch32v:adafruit_jaywalk example
 
 To flash a CI build, open a successful [Build probe firmware run](https://github.com/adafruit/Adafruit_Jaywalk/actions/workflows/build.yml) for the revision you want. Download and unzip **jaywalk-cmsis-dap-uf2**, double-click RESET and copy the `.uf2` file onto **DAPBOOT**.
 
-The probe firmware and Free-DAP-derived engine were brought over from [Adafruit_DAP #66](https://github.com/adafruit/Adafruit_DAP/pull/66). The library includes the engine it builds against. See the [license](license.txt) for attribution and redistribution terms.
+## License
+
+Adafruit Jaywalk and its bundled Free-DAP-derived engine use the [BSD 3-Clause License](license.txt). The probe firmware and engine were brought over from [Adafruit_DAP #66](https://github.com/adafruit/Adafruit_DAP/pull/66).
