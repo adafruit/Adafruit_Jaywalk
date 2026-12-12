@@ -6,6 +6,10 @@ The CMSIS-DAP firmware appears over USB as **Jaywalk UART CMSIS-DAP** (`239A:818
 
 For a CH32V407 or CH32V467 target, load the [WCH-LinkE-compatible probe example](examples/wch_link_probe) to use `wlink` over SWIO. This firmware uses USB ID `1A86:8010`. Double-click RESET to switch firmware again.
 
+For a supported STM32F4 target, load the [drag-and-drop programmer](examples/dragdrop_programmer). Connect the target to the 10-pin header and copy its firmware `.bin` to the **JAYWALK** drive. Read `DETAILS.TXT` for the programming result. The USB serial port bridges the QT connector. This example was adapted from [Liz's original QT Py programmer](https://github.com/adafruit/Adafruit_DAP/pull/54).
+
+To stream a firmware image to a CH32V407 or CH32V467, load [flash_from_serial](examples/flash_from_serial) and run its Python uploader on the PC. The sketch programs the target over the same 10-pin ribbon.
+
 ## Build and upload
 
 1. Install the [CH32 Community core](https://github.com/ch32-community/arduino_core_ch32#-installation) through Boards Manager for the compiler and upload tools. CI uses release `1.4.261202`. Until a release includes Jaywalk, run this command **from your Arduino sketchbook folder**, then restart the IDE:
@@ -15,10 +19,10 @@ For a CH32V407 or CH32V467 target, load the [WCH-LinkE-compatible probe example]
    ```
 
 2. Install this repository in your Arduino sketchbook's `libraries` folder. Use Library Manager to install the latest **Adafruit DAP library**, **Adafruit TinyUSB Library**, and **Adafruit NeoPixel**. Jaywalk needs the calibrated SWD clock API from [Adafruit_DAP #69](https://github.com/adafruit/Adafruit_DAP/pull/69). Until it appears in a Library Manager release, install that branch in place of the released Adafruit DAP library. The 1200-baud bootloader shortcut requires TinyUSB 3.8.3 or later. The Rev A prototype was tested with TinyUSB 3.8.3 and NeoPixel 1.16.0.
-3. Open [cmsis_dap_probe](examples/cmsis_dap_probe/cmsis_dap_probe.ino) for SWD/JTAG or [wch_link_probe](examples/wch_link_probe/wch_link_probe.ino) for WCH-LinkE. Select **Adafruit Jaywalk**. Its defaults select the 96 MHz internal clock, TinyUSB and **TinyUF2 (USB drive)**.
+3. Open the sketch for the function you want and select **Adafruit Jaywalk**. Its defaults select the 96 MHz internal clock, TinyUSB and **TinyUF2 (USB drive)**.
 4. With [TinyUF2 for Jaywalk](https://github.com/adafruit/tinyuf2/tree/master/ports/ch32v20x/boards/adafruit_ch32v203_dap) installed, double-click RESET to mount **DAPBOOT**, select that drive as the upload port, and upload the sketch.
 
-From the repository root, the equivalent build is
+From the repository root, build the CMSIS-DAP example with
 
 ```sh
 arduino-cli compile --library . --fqbn ch32-local:ch32v:adafruit_jaywalk examples/cmsis_dap_probe
