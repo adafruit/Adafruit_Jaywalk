@@ -2,7 +2,7 @@
 
 Turn an Adafruit Jaywalk into a CMSIS-DAP v2 USB debug probe. OpenOCD can use the 10-pin header for SWD or four-wire JTAG. pyOCD can use SWD and read UART-encoded SWO trace. The 96 MHz TinyUF2 firmware supports nominal 1, 2 and 4 MHz debug clocks.
 
-The probe appears over USB as **Jaywalk UART CMSIS-DAP** (`239A:8189`). Yellow TX pulses during debug transfers and RX pulses when the target returns data. The CMSIS-DAP example also builds for the QT Py CH32V203, where it offers SWD and a USB-to-UART bridge. On Jaywalk, opening and closing the serial port at 1200 baud enters TinyUF2.
+The probe appears over USB as **Jaywalk UART CMSIS-DAP** (`239A:8189`). Yellow TX pulses during debug transfers and RX pulses when the target returns data. Opening and closing the USB serial port at 1200 baud enters TinyUF2.
 
 ## Build and upload
 
@@ -12,7 +12,7 @@ The probe appears over USB as **Jaywalk UART CMSIS-DAP** (`239A:8189`). Yellow T
    git clone --recurse-submodules --branch add-adafruit-jaywalk https://github.com/ladyada-eagleclaw/arduino_core_ch32.git hardware/ch32-local/ch32v
    ```
 
-2. Install this repository in your Arduino sketchbook's `libraries` folder. In Library Manager, install **Adafruit TinyUSB Library** (3.8.3 or newer) and **Adafruit NeoPixel**. The Rev A prototype was tested with TinyUSB 3.8.3 and NeoPixel 1.16.0. CI builds with the latest published releases of both. If Library Manager is behind, use **Sketch > Include Library > Add .ZIP Library** with the source ZIP from the [TinyUSB release](https://github.com/adafruit/Adafruit_TinyUSB_Arduino/releases/latest) or [NeoPixel release](https://github.com/adafruit/Adafruit_NeoPixel/releases/latest).
+2. Install this repository in your Arduino sketchbook's `libraries` folder. Use Library Manager to install the latest **Adafruit DAP library**, **Adafruit TinyUSB Library**, and **Adafruit NeoPixel**. Jaywalk needs the calibrated SWD clock API from [Adafruit_DAP #69](https://github.com/adafruit/Adafruit_DAP/pull/69). Until it appears in a Library Manager release, install that branch in place of the released Adafruit DAP library. The 1200-baud bootloader shortcut requires TinyUSB 3.8.3 or later. The Rev A prototype was tested with TinyUSB 3.8.3 and NeoPixel 1.16.0.
 3. Open [cmsis_dap_probe](examples/cmsis_dap_probe/cmsis_dap_probe.ino). Select **Adafruit Jaywalk**. Its defaults select the 96 MHz internal clock, TinyUSB and **TinyUF2 (USB drive)**.
 4. With [TinyUF2 for Jaywalk](https://github.com/adafruit/tinyuf2/tree/master/ports/ch32v20x/boards/adafruit_ch32v203_dap) installed, double-click RESET to mount **DAPBOOT**, select that drive as the upload port, and upload the sketch.
 
@@ -26,4 +26,4 @@ To flash a CI build, open a successful [Build probe firmware run](https://github
 
 ## License
 
-Adafruit Jaywalk and its bundled Free-DAP-derived engine use the [BSD 3-Clause License](license.txt). The probe firmware and engine were brought over from [Adafruit_DAP #66](https://github.com/adafruit/Adafruit_DAP/pull/66).
+Adafruit Jaywalk uses the [BSD 3-Clause License](license.txt). The SWD engine and calibrated clocks come from [Adafruit DAP](https://github.com/adafruit/Adafruit_DAP).

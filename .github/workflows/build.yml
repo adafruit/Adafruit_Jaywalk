@@ -10,60 +10,47 @@ permissions:
 
 jobs:
   build:
-    name: Build ${{ matrix.board }}
+    name: Build Jaywalk TinyUF2
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - board: Jaywalk TinyUF2
-            target: adafruit_jaywalk
-          - board: QT Py CH32V203
-            target: CH32V20x_EVT:pnum=CH32V203G6_ADAFRUIT_QTPY,usb=tinyusb_usbd,clock=96MHz_HSI
-    env:
-      ARDUINO_DIRECTORIES_USER: ${{ github.workspace }}/sketchbook
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          path: Jaywalk
-      - uses: arduino/setup-arduino-cli@v2
-      # Use this public board definition until it ships in Boards Manager.
-      - name: Get the CH32 core with Jaywalk support
+          python-version: '3.11'
+      - name: Get Adafruit Arduino CI
+        uses: actions/checkout@v4
+        with:
+          repository: adafruit/ci-arduino
+          # Use the preinstalled-board support from adafruit/ci-arduino#258.
+          ref: c20ffe9378910f36d2bc7e950228f8b5a9abd0e5
+          path: ci
+      - name: Install Arduino CI tools
+        run: bash ci/actions_install.sh
+      - name: Get the Jaywalk board definition
         uses: actions/checkout@v4
         with:
           repository: ladyada-eagleclaw/arduino_core_ch32
           ref: 1d54cc80b698286a84b02f7c9403b12ad771be20
-          path: sketchbook/hardware/ch32-local/ch32v
+          path: bsp
           submodules: true
           persist-credentials: false
-      - name: Get the latest TinyUSB and NeoPixel releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for repo in Adafruit_TinyUSB_Arduino Adafruit_NeoPixel; do
-            tag=$(gh release view --repo "adafruit/$repo" --json tagName --jq .tagName)
-            echo "Building with $repo $tag"
-            git clone --quiet --depth 1 --branch "$tag" "https://github.com/adafruit/$repo.git" "deps/$repo"
-          done
-      - name: Install the compiler tools
+      - name: Install the board and compiler
         run: |
           index=https://github.com/ch32-community/board_manager_files/raw/main/package_ch32-community_index.json
           arduino-cli core update-index --additional-urls "$index"
           arduino-cli core install ch32-community:ch32v@1.4.261202 --additional-urls "$index"
-      - name: Compile the CMSIS-DAP probe
-        env:
-          TARGET: ${{ matrix.target }}
+          mkdir -p "$HOME/Arduino/hardware/ch32-local"
+          ln -s "$GITHUB_WORKSPACE/bsp" "$HOME/Arduino/hardware/ch32-local/ch32v"
+      - name: Build the probe with the library dependencies
+        run: python3 ci/build_platform.py --no_warn ch32-local:ch32v:adafruit_jaywalk
+      - name: Check the firmware supports 1200-baud boot entry
         run: |
-          arduino-cli compile --fqbn "ch32-local:ch32v:$TARGET" \
-            --library Jaywalk --libraries deps \
-            --build-path "$RUNNER_TEMP/build" Jaywalk/examples/cmsis_dap_probe
-      - name: Check the TinyUF2 output
-        if: matrix.target == 'adafruit_jaywalk'
-        run: test -s "$RUNNER_TEMP/build/cmsis_dap_probe.ino.uf2"
+          version=$(arduino-cli lib list --json | jq -er '.installed_libraries[].library | select(.name == "Adafruit TinyUSB Library") | .version')
+          echo "Built with Adafruit TinyUSB Library $version (3.8.3 or later required)"
+          dpkg --compare-versions "$version" ge 3.8.3
       - name: Share the Jaywalk UF2
-        if: matrix.target == 'adafruit_jaywalk'
         uses: actions/upload-artifact@v4
         with:
           name: jaywalk-cmsis-dap-uf2
-          path: ${{ runner.temp }}/build/cmsis_dap_probe.ino.uf2
+          path: examples/cmsis_dap_probe/build/*/cmsis_dap_probe.ino.uf2
           if-no-files-found: error

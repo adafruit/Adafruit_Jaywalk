@@ -14,12 +14,13 @@
  */
 
 #include "host_requests.h"
+
+#include <Adafruit_Jaywalk.h>
+#include <Arduino.h>
+#include <dap_config.h>
+
 #include "dap_jtag_ch32.h"
 #include "dap_swo_ch32.h"
-#include <Arduino.h>
-#include "dap_protocol.h"
-#include "dap.h"
-#include "dap_config.h"
 
 // CH32V203 SWD timing, measured: per half SWCLK period, about 56 CPU cycles
 // plus 5.06 per delay unit. Rounded so SWCLK stays at or below the request.
@@ -37,7 +38,6 @@ static void put32(uint8_t *p, uint32_t v) {
   p[3] = v >> 24;
 }
 
-#ifdef DAP_HOST_HAS_SWO
 // Trace uses the existing command endpoint.
 static uint8_t swo_transport;
 static uint8_t swo_mode;
@@ -97,18 +97,13 @@ static uint32_t swo_request(const uint8_t *req, uint16_t len, uint8_t *resp) {
     return 0;
   }
 }
-#endif
 
 /*! @brief Release trace capture when USB or the debug session disconnects. */
 void dap_host_disconnect(void) {
-#ifdef DAP_HOST_HAS_JTAG
   dap_host_jtag_disconnect();
-#endif
-#ifdef DAP_HOST_HAS_SWO
   dap_swo_stop();
   swo_transport = 0;
   swo_mode = 0;
-#endif
 }
 
 // SWCLK in Hz -> engine delay count
@@ -181,7 +176,6 @@ uint32_t dap_host_request(uint8_t *request, uint16_t len, uint8_t *response) {
   if (!len) {
     return 0;
   }
-#ifdef DAP_JAYWALK
   // LED_BUILTIN is the active-high TX activity LED. Acknowledge host
   // connection status without letting it latch that LED on after disconnect.
   if (request[0] == ID_DAP_LED) {
@@ -189,11 +183,9 @@ uint32_t dap_host_request(uint8_t *request, uint16_t len, uint8_t *response) {
     response[1] = len >= 3 ? DAP_OK : DAP_ERROR;
     return 2;
   }
-#endif
   if (request[0] == ID_DAP_DISCONNECT) {
     dap_host_disconnect();
   }
-#ifdef DAP_HOST_HAS_JTAG
   if (len >= 2 && request[0] == ID_DAP_CONNECT && request[1] == DAP_PORT_JTAG) {
     dap_host_disconnect(); // SWO and TDO share a header pin.
   }
@@ -201,8 +193,6 @@ uint32_t dap_host_request(uint8_t *request, uint16_t len, uint8_t *response) {
   if (jtag_length) {
     return jtag_length;
   }
-#endif
-#ifdef DAP_HOST_HAS_SWO
   uint32_t swo_length = swo_request(request, len, response);
   if (swo_length) {
     return swo_length;
@@ -214,20 +204,17 @@ uint32_t dap_host_request(uint8_t *request, uint16_t len, uint8_t *response) {
     put32(&response[2], DAP_SWO_BUFFER_SIZE);
     return 6;
   }
-#endif
   if (len >= 2 && request[0] == ID_DAP_TRANSFER_CONFIGURE &&
       request[1] < DAP_HOST_MIN_IDLE_CYCLES) {
     request[1] = DAP_HOST_MIN_IDLE_CYCLES;
   }
   if (len >= 5 && request[0] == ID_DAP_SWJ_CLOCK) {
     uint32_t hz = get32(&request[1]);
-#ifdef DAP_JAYWALK_UF2
     if (dap_adapter_select_swd_clock(hz)) {
       response[0] = ID_DAP_SWJ_CLOCK;
       response[1] = DAP_OK;
       return 2;
     }
-#endif
     if (hz > DAP_HOST_MAX_CLOCK) {
       hz = DAP_HOST_MAX_CLOCK;
     }
@@ -237,17 +224,14 @@ uint32_t dap_host_request(uint8_t *request, uint16_t len, uint8_t *response) {
 
   if (len >= 2 && request[0] == ID_DAP_INFO) {
     uint8_t id = request[1];
-#ifdef DAP_HOST_HAS_JTAG
     if (id == DAP_INFO_CAPABILITIES) {
-      response[2] |= DAP_PORT_JTAG;
+      // Advertise four-wire JTAG and UART SWO on the command endpoint.
+      response[2] |= DAP_PORT_JTAG | (1 << 2);
     }
-#endif
-#ifdef DAP_HOST_HAS_SWO
-    if (id == DAP_INFO_CAPABILITIES) {
-      response[2] |= 1 << 2; // UART SWO; no Manchester or dedicated endpoint.
-    }
-#endif
-    if (id == 0x04) {
+    if (id == DAP_INFO_PRODUCT) {
+      response[1] = sizeof(JAYWALK_USB_PRODUCT);
+      memcpy(&response[2], JAYWALK_USB_PRODUCT, sizeof(JAYWALK_USB_PRODUCT));
+    } else if (id == DAP_INFO_FW_VER) {
       static const char version[] = "1.10"; // CMSIS-DAP protocol version
       response[1] = sizeof(version);        // length, including the NUL
       memcpy(&response[2], version, sizeof(version));

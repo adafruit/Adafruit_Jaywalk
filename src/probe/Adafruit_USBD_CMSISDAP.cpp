@@ -9,12 +9,11 @@
 
 #if defined(USE_TINYUSB)
 
+#include <Adafruit_Jaywalk.h>
+#include <dap_config.h>
+
 #include "dap_usb_driver.h"
 #include "host_requests.h"
-#include "usb_functions.h"
-#include "dap_config.h"
-#ifdef DAP_JAYWALK
-#include "dap_protocol.h"
 
 static const uint8_t RX_ACTIVITY = 1;
 static const uint8_t TX_ACTIVITY = 2;
@@ -60,7 +59,6 @@ static void update_debug_leds(void) {
     digitalWrite(LED_TX, (lit & TX_ACTIVITY) != 0);
   }
 }
-#endif
 
 /*!
  * @brief Add the CMSIS-DAP interface and re-enumerate.
@@ -68,27 +66,21 @@ static void update_debug_leds(void) {
  * Call dap_init() first. Commands from the host run through
  * dap_host_request(), which applies the idle-cycle and clock policies.
  *
- * @return False if the drag-and-drop drive was already added (USBD) or the
- *         interface could not be added.
+ * @return True if TinyUSB added the interface.
  */
 bool Adafruit_USBD_CMSISDAP::begin(void) {
-#if DAP_CH32_USB_SMALL_PMA
-  if (dap_ch32_usb_drive_added) {
-    return false;
-  }
-#endif
   // Hosts find the probe by "CMSIS-DAP" in the interface string.
-#ifdef DAP_JAYWALK
-  setStringDescriptor(DAP_CONFIG_PRODUCT_STR);
-#else
-  setStringDescriptor("Adafruit CMSIS-DAP v2");
-#endif
+  setStringDescriptor(JAYWALK_USB_PRODUCT);
   TinyUSBDevice.setVersion(0x0210);
   if (!TinyUSBDevice.addInterface(*this)) {
     return false;
   }
-  dap_ch32_usb_dap_added = true;
-  dap_ch32_usb_reenumerate();
+  // The core starts USB before setup. Reconnect if the host saw it already.
+  if (TinyUSBDevice.mounted()) {
+    TinyUSBDevice.detach();
+    delay(10);
+    TinyUSBDevice.attach();
+  }
   return true;
 }
 
@@ -123,9 +115,7 @@ bool Adafruit_USBD_CMSISDAP::mounted(void) { return dap_usb_mounted(); }
 
 /*! @brief Run at most one waiting command. Call from loop(). */
 void Adafruit_USBD_CMSISDAP::task(void) {
-#ifdef DAP_JAYWALK
   update_debug_leds(); // Service pulse expiry even when the host is idle.
-#endif
   if (!mounted()) {
     dap_host_disconnect();
     return;
@@ -138,9 +128,7 @@ void Adafruit_USBD_CMSISDAP::task(void) {
   uint32_t rlen = dap_host_request(req, (uint16_t)len, _resp);
   dap_usb_release_request();
   if (rlen) { // DAP_TransferAbort has no response
-#ifdef DAP_JAYWALK
     note_debug_activity(_resp, rlen);
-#endif
     dap_usb_send(_resp, (uint16_t)(rlen > sizeof(_resp) ? sizeof(_resp) : rlen));
   }
   _commands++;

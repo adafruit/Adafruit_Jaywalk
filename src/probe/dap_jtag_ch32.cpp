@@ -1,10 +1,8 @@
 // Four-wire JTAG scans for OpenOCD on the Adafruit Jaywalk header.
 #include "dap_jtag_ch32.h"
 
-#ifdef DAP_HOST_HAS_JTAG
-#include "dap_protocol.h"
-#include "dap.h"
-#include "dap_config.h"
+#include <Adafruit_Jaywalk.h>
+#include <dap_config.h>
 
 static bool active;
 static uint32_t half_period_us = 5; // Default to at most 100 kHz.
@@ -234,4 +232,3 @@ uint16_t dap_host_jtag_request(uint8_t *req, uint16_t len, uint8_t *resp) {
     return 0;
   }
 }
-#endif

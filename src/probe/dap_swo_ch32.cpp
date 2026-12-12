@@ -4,7 +4,6 @@
  */
 #include "dap_swo_ch32.h"
 
-#ifdef DAP_HOST_HAS_SWO
 #include "ch32v20x.h"
 #include <string.h>
 
@@ -216,4 +215,3 @@ uint16_t dap_swo_read(uint8_t *data, uint16_t count) {
   }
   return 0;
 }
-#endif
