@@ -6,7 +6,8 @@
 
 static bool active;
 static uint32_t half_period_us = 5; // Default to at most 100 kHz.
-#if defined(DAP_JAYWALK_UF2) && defined(SYSCLK_FREQ_96MHz_HSI)
+#if defined(ARDUINO_CH32V203G6_ADAFRUIT_JAYWALK_UF2) && \
+    defined(SYSCLK_FREQ_96MHz_HSI)
 #define JAYWALK_FAST_JTAG
 static uint32_t clock_hz = 100000;
 static_assert(PIN_DAP_SWCLK == PB3 && PIN_DAP_SWDIO == PA15 &&

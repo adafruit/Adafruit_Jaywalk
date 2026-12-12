@@ -16,8 +16,8 @@
 #include "src/Adafruit_CDC_UART_Bridge.h"
 #include "src/Adafruit_USBD_DragDrop.h"
 
-#if !defined(PIN_DAP_SWCLK) || !defined(PIN_DAP_SWDIO) || !defined(PIN_DAP_RESET)
-#error "Select Adafruit Jaywalk in the Arduino board menu."
+#ifndef ARDUINO_CH32V203G6_ADAFRUIT_JAYWALK_UF2
+#error "Select Adafruit Jaywalk with the TinyUF2 upload method."
 #endif
 #if !defined(CFG_TUD_WCH_USBIP_FSDEV) || !CFG_TUD_WCH_USBIP_FSDEV
 #error "Select Tools > USB support > 'Adafruit TinyUSB with USBD'"

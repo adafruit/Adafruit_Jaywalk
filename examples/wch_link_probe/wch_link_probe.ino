@@ -32,8 +32,8 @@
 
 #include "src/Adafruit_USBD_WCHLink.h"
 
-#if !defined(PIN_DAP_SWDIO) || !defined(PIN_DAP_RESET)
-#error "Select Adafruit Jaywalk in the Arduino board menu."
+#ifndef ARDUINO_CH32V203G6_ADAFRUIT_JAYWALK_UF2
+#error "Select Adafruit Jaywalk with the TinyUF2 upload method."
 #endif
 #if !defined(USE_TINYUSB)
 #error "Select Tools > USB support > 'Adafruit TinyUSB with USBD'"

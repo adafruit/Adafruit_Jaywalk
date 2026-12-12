@@ -22,8 +22,8 @@
 #include <Adafruit_DAP.h>
 #include <Adafruit_TinyUSB.h>
 
-#if !defined(PIN_DAP_SWDIO) || !defined(PIN_DAP_RESET)
-#error "Select Adafruit Jaywalk in the Arduino board menu."
+#ifndef ARDUINO_CH32V203G6_ADAFRUIT_JAYWALK_UF2
+#error "Select Adafruit Jaywalk with the TinyUF2 upload method."
 #endif
 
 #define READ_TIMEOUT_MS 5000 // Longest wait for a command line or one page.
