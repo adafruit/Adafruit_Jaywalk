@@ -1,0 +1,135 @@
+# Adafruit Jaywalk rev A hardware checklist
+
+Record board ID, firmware commit, supply voltage/current, connected target,
+scope measurements, and pass/fail for each section. Unchecked means untested.
+Use the actual assembled board's markings to confirm connector orientation.
+Open [hardware_test.ino](hardware_test/hardware_test.ino), select **Adafruit Jaywalk**,
+and upload through TinyUF2. Open the serial monitor at 115200 for the UART loopback
+results and the optional CH32 target commands. Use the library's probe examples
+for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI and ADC.
+
+## Inspection and power
+
+- [ ] Inspect QFN joints, USB-C, connector orientation, diode and LED polarity,
+  slide switch, buttons, and all series resistors. Check both PCB sides.
+- [ ] Unpowered: check for shorts between GND, USB power, 3.3 V and VOUT.
+  Verify ground continuity on every connector and header.
+- [ ] Power from USB with a current meter/limited supply. Record idle current,
+  USB input, post-diode USB rail, and regulated 3.3 V. Check for hot parts.
+- [ ] Scope 3.3 V during startup, USB enumeration, and LED changes. Record
+  ripple and minimum voltage; no resets or supply collapse are acceptable.
+- [ ] With external loads disconnected, test both VOUT switch positions.
+  Expect regulated 3.3 V or USB voltage minus the Schottky drop, not exact 5.0 V.
+  Confirm QT pin 2 and the VOUT header agree; signal-high voltage stays 3.3 V.
+- [ ] In each power position, add a modest known load, then increase only
+  within the USB source, regulator thermal and diode limits. Record voltage,
+  current and temperature. Establish an actual usable rating before publishing.
+- [ ] With power removed, check diode orientation and reverse isolation.
+  Do not connect two active supplies to VOUT. Target-powered tests below must
+  leave the probe's VOUT disconnected.
+
+## USB, buttons and recovery
+
+- [ ] BOOT held across RESET enumerates the WCH ROM bootloader (4348:55E0).
+- [ ] Identify the MCU with the uploader, program the test image, and verify
+  its contents using the uploader's verify operation/result.
+- [ ] Release BOOT and reset: the application enumerates as USB CDC and starts
+  the LED sequence without opening a serial monitor.
+- [ ] Repeat reset, unplug/replug, and USB-C cable reversal. Check CDC traffic
+  using a direct port and a hub. No enumeration failures or unexpected resets.
+- [ ] In an input-only button test, PB8 follows BOOT and returns low on release.
+  Confirm RESET restarts the application and remains usable after LED setup.
+- [ ] Repeat BOOT+RESET recovery after application programming. The ROM uploader
+  uses the official WCH driver. Installed TinyUF2 supports ordinary drag-and-drop
+  updates with the built-in Windows mass-storage driver.
+- [ ] Double-click RESET enters DAPBOOT; upload and verify an application.
+- [ ] With this TinyUF2 test application, open CDC at 1200 baud with DTR, then
+  close it: DAPBOOT mounts without pressing a button.
+
+## LEDs
+
+- [ ] Startup flashes RX alone, then TX alone, matching silkscreen labels.
+- [ ] NeoPixel shows red, green, blue, white, off in that order, with no random
+  flicker. Check repeatability after resets and USB power cycles.
+- [ ] Scope PB1 at the NeoPixel DIN: approximately 1.25 us bit period (800 kHz),
+  distinct short/long high pulses, and at least 200 us reset-low between frames.
+  Check clean edges and actual LED supply voltage. Repeat at the lowest
+  intended supply condition; this assembled LED is operated at 3.3 V.
+- [ ] Check RX/TX independent control and traffic indication. The short TX
+  burst during loopback may be easier to see on the scope than by eye.
+
+## UART and QT power
+
+- [ ] Local loopback: QT yellow TX to blue RX, red/black unconnected. Require
+  repeated PASS for all 256 byte values at 115200, with no new failures.
+- [ ] Remove loopback. Attach a known 3.3 V dev-board UART with crossed TX/RX
+  and common ground. Send `b` over USB and compare traffic in both directions.
+  Test binary data and sustained traffic, not just printable characters.
+- [ ] Scope PB6 TX: idle high near 3.3 V, 8.68 us bits at 115200, correct 8N1
+  framing. Check RX at the MCU end as well as at the connector.
+- [ ] Use a known 5 V UART transmitter into PB7 RX while the probe is powered;
+  verify received data and scope the actual input level. Do not feed 5 V into
+  SWO or ADC pins. Verify that the other device accepts the probe's 3.3 V TX.
+- [ ] Repeat with a dedicated baud-rate test at the rates intended for release
+  (for example 9600, 115200 and 1 Mbaud); log errors and maximum verified rate.
+- [ ] Verify both QT VOUT selections with a load rated for that voltage.
+  Power down before changing the selection or wiring.
+
+## I2C
+
+- [ ] Use a separate Wire sketch (UART disabled). Attach a known QT sensor,
+  read its device ID and measurements at 100 kHz and 400 kHz.
+- [ ] Confirm PB6=SCL and PB7=SDA and fit/use known pullups; the probe has no
+  onboard I2C pullups. Scope idle voltage, ACKs, rise time and low level.
+- [ ] Test the 5 V VOUT position only with a compatible sensor/breakout and
+  suitable pullup arrangement; VOUT selection does not provide level shifting.
+
+## Debug connectors and target voltage
+
+- [ ] Unpowered continuity: J1 pin 2 to PA15 through 100 ohms; pin 4 to PB3
+  through 100 ohms; pin 8 to PB5; pin 10 to PA9 through 100 ohms. Pins 3/5/9
+  are GND and pin 7 is unconnected. Verify J3 1=clock, 2=GND, 3=data.
+- [ ] Verify J1 pin 6 connects to both PA3 and PB4. Keep both as inputs during
+  SWO/TDO reception. Never drive one against the other or feed this net 5 V.
+- [ ] Apply known VTREF values to J1 pin 1 with common ground: 0, 1.8, 3.3,
+  and 5 V. Measure PA2 at approximately 0, 0.9, 1.65 and 2.5 V; compare ADC
+  readings with the meter and account for resistor/reference tolerances.
+- [ ] With a known 3.3 V SWD target dev board, read its ID, halt/resume, erase,
+  program a disposable test image and verify it. Check both J1 and J3, one
+  target at a time. Record maximum reliable clock rate and cable length.
+- [ ] Scope SWCLK and bidirectional SWDIO at the target. Check turnaround,
+  edges and voltage levels. GPIO inputs being 5 V tolerant does not establish
+  full 5 V target compatibility; this probe drives only 3.3 V.
+- [ ] Drive PA9 target-reset as open drain: verify low at target, release to
+  the target's pullup, and successful connect-under-reset with a suitable target.
+- [ ] JTAG-capable target: read IDCODE, scan the chain, halt/resume and program
+  using TCK/PB3, TMS/PA15, TDI/PB5 and TDO/PB4. Compare against a known probe.
+- [ ] SWO-capable target: generate a known trace pattern and receive it via
+  PA3 (UART receive) or the intended capture implementation. Scope the signal;
+  compare expected content and establish the supported baud/rate.
+- [ ] Connect a separately powered Metro CH32V467RET with a straight-through
+  10-pin ribbon (match pin 1). Send `i` and check that all ten SWIO chip-ID reads pass.
+- [ ] On a disposable CH32V467RET target, send `p`. This erases and overwrites
+  `0x0807F000..0x0807FFFF`. Require PASS for the 4 KiB write and readback.
+- [ ] Verify LinkE USB programming with a host tool: identify the CH32 target,
+  program a disposable flash pattern, read it back, compare, and reset.
+- [ ] Install and run a complete CH32 target application.
+
+## Headers, SPI and ADC
+
+- [ ] Verify JP1 pins 1..10: post-diode USB, GND, 3.3 V, VOUT, PA7, PA6,
+  PA5, PA4, PA1, PA0. Check silk against continuity.
+- [ ] Verify JP2 pins 1..10: PB8/BOOT, probe RESET, GND, PB7, PB6, PB5,
+  shared PA3/PB4, PB3, PA15, PA9 target-reset. Check which side of the series
+  resistor each breakout reaches before comparing scope traces.
+- [ ] SPI1 on PA4/SS, PA5/SCK, PA6/MISO and PA7/MOSI: first MOSI-to-MISO
+  loopback, then read a known peripheral ID. Test required SPI modes and speeds;
+  scope CS, clock and data. Record maximum verified speed.
+- [ ] ADC on exposed PA0, PA1 and PA4..PA7: apply GND, a measured midscale
+  voltage, and a measured voltage below 3.3 V. Record readings with 12-bit
+  resolution selected. Test one channel at a time with other outputs disabled.
+- [ ] Exercise remaining available header GPIO at a slow toggle rate with
+  the scope or a dev-board input. Disconnect attached targets first; exclude
+  power/reset pins, and preserve the PA3/PB4 tied-net input rule.
+- [ ] Run USB traffic, UART loopback and LED cycling together for a sustained
+  soak, then power-cycle and repeat. Log error counts and measured temperatures.
