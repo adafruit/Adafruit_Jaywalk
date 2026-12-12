@@ -12,20 +12,20 @@ To stream a firmware image to a CH32V407 or CH32V467, load [flash_from_serial](e
 
 ## Build and upload
 
-1. Install the [CH32 Community core](https://github.com/ch32-community/arduino_core_ch32#-installation) through Boards Manager for the compiler and upload tools. CI uses release `1.4.261202`. Until a release includes Jaywalk, run this command **from your Arduino sketchbook folder**, then restart the IDE:
+1. Install the latest [CH32 Community core](https://github.com/ch32-community/arduino_core_ch32#-installation) through Boards Manager. If **Adafruit Jaywalk** is missing, run this command **from your Arduino sketchbook folder**, then restart the IDE:
 
    ```sh
    git clone --recurse-submodules --branch add-adafruit-jaywalk https://github.com/ladyada-eagleclaw/arduino_core_ch32.git hardware/ch32-local/ch32v
    ```
 
-2. Install this repository in your Arduino sketchbook's `libraries` folder. Use Library Manager to install the latest **Adafruit DAP library**, **Adafruit TinyUSB Library**, and **Adafruit NeoPixel**. Jaywalk needs the calibrated SWD clock API from [Adafruit_DAP #69](https://github.com/adafruit/Adafruit_DAP/pull/69). Until it appears in a Library Manager release, install that branch in place of the released Adafruit DAP library. The 1200-baud bootloader shortcut requires TinyUSB 3.8.3 or later. The Rev A prototype was tested with TinyUSB 3.8.3 and NeoPixel 1.16.0.
+2. Install this repository in your Arduino sketchbook's `libraries` folder. Use Library Manager to install **Adafruit DAP library** (1.10.0 or later), **Adafruit TinyUSB Library** (3.8.3 or later) and **Adafruit NeoPixel**. The Rev A prototype was tested with TinyUSB 3.8.3 and NeoPixel 1.16.0.
 3. Open the sketch for the function you want and select **Adafruit Jaywalk**. Its defaults select the 96 MHz internal clock, TinyUSB and **TinyUF2 (USB drive)**.
 4. With [TinyUF2 for Jaywalk](https://github.com/adafruit/tinyuf2/tree/master/ports/ch32v20x/boards/adafruit_ch32v203_dap) installed, double-click RESET to mount **DAPBOOT**, select that drive as the upload port, and upload the sketch.
 
-From the repository root, build the CMSIS-DAP example with
+From the repository root, build the CMSIS-DAP example with the Boards Manager core (use `ch32-local` in place of `ch32-community` for the sketchbook checkout).
 
 ```sh
-arduino-cli compile --library . --fqbn ch32-local:ch32v:adafruit_jaywalk examples/cmsis_dap_probe
+arduino-cli compile --library . --fqbn ch32-community:ch32v:adafruit_jaywalk examples/cmsis_dap_probe
 ```
 
 To flash a CI build, open a successful [Build probe firmware run](https://github.com/adafruit/Adafruit_Jaywalk/actions/workflows/build.yml) for the revision you want. Download and unzip **jaywalk-cmsis-dap-uf2**, double-click RESET and copy the `.uf2` file onto **DAPBOOT**.

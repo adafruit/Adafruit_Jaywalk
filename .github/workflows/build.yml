@@ -21,26 +21,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: adafruit/ci-arduino
-          # Use the named Jaywalk target from adafruit/ci-arduino#258.
-          ref: e6f480241554fb4d7ab515b3a571aa8e09c7216b
           path: ci
       - name: Install Arduino CI tools
         run: bash ci/actions_install.sh
-      - name: Get the Jaywalk board definition
-        uses: actions/checkout@v4
-        with:
-          repository: ladyada-eagleclaw/arduino_core_ch32
-          ref: 1d54cc80b698286a84b02f7c9403b12ad771be20
-          path: bsp
-          submodules: true
-          persist-credentials: false
-      - name: Install the board and compiler
-        run: |
-          index=https://github.com/ch32-community/board_manager_files/raw/main/package_ch32-community_index.json
-          arduino-cli core update-index --additional-urls "$index"
-          arduino-cli core install ch32-community:ch32v@1.4.261202 --additional-urls "$index"
-          mkdir -p "$HOME/Arduino/hardware/ch32-local"
-          ln -s "$GITHUB_WORKSPACE/bsp" "$HOME/Arduino/hardware/ch32-local/ch32v"
       - name: Build the probe with the library dependencies
         run: python3 ci/build_platform.py --no_warn jaywalk
       - name: Check the firmware supports 1200-baud boot entry
