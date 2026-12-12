@@ -5,9 +5,8 @@
  * adjustments are made before a command reaches the engine:
  *
  * - DAP_TransferConfigure: idle cycles raised to DAP_HOST_MIN_IDLE_CYCLES
- * - DAP_SWJ_Clock: use the 1, 2 and 4 MHz clocks on the 96 MHz Adafruit Jaywalk
- *   for requests of at least 1 MHz; otherwise cap the delay-based clock
- *   at DAP_HOST_MAX_CLOCK and convert Hz to the engine's delay count
+ * - DAP_SWJ_Clock: use a calibrated SWD rate when available, otherwise
+ *   convert the requested frequency to the engine's delay count
  * - DAP_Info protocol version: reported as "1.10", the CMSIS-DAP version
  *   whose commands the engine implements
  *
@@ -214,9 +213,6 @@ uint32_t dap_host_request(uint8_t *request, uint16_t len, uint8_t *response) {
       response[0] = ID_DAP_SWJ_CLOCK;
       response[1] = DAP_OK;
       return 2;
-    }
-    if (hz > DAP_HOST_MAX_CLOCK) {
-      hz = DAP_HOST_MAX_CLOCK;
     }
     put32(&request[1], clock_delay(hz));
   }
