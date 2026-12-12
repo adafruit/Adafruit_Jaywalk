@@ -21,8 +21,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: adafruit/ci-arduino
-          # Use the preinstalled-board support from adafruit/ci-arduino#258.
-          ref: c20ffe9378910f36d2bc7e950228f8b5a9abd0e5
+          # Use the named Jaywalk target from adafruit/ci-arduino#258.
+          ref: e6f480241554fb4d7ab515b3a571aa8e09c7216b
           path: ci
       - name: Install Arduino CI tools
         run: bash ci/actions_install.sh
@@ -42,7 +42,7 @@ jobs:
           mkdir -p "$HOME/Arduino/hardware/ch32-local"
           ln -s "$GITHUB_WORKSPACE/bsp" "$HOME/Arduino/hardware/ch32-local/ch32v"
       - name: Build the probe with the library dependencies
-        run: python3 ci/build_platform.py --no_warn ch32-local:ch32v:adafruit_jaywalk
+        run: python3 ci/build_platform.py --no_warn jaywalk
       - name: Check the firmware supports 1200-baud boot entry
         run: |
           version=$(arduino-cli lib list --json | jq -er '.installed_libraries[].library | select(.name == "Adafruit TinyUSB Library") | .version')
