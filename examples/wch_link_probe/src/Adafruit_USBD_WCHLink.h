@@ -41,6 +41,45 @@ public:
                                   uint16_t bufsize) override;
 
 private:
+  enum Command : uint8_t {
+    SET_WRITE_REGION = 0x01,
+    PROGRAM = 0x02,
+    SET_READ_REGION = 0x03,
+    PROTECT = 0x06,
+    DEBUG_REGISTER = 0x08,
+    RESET_TARGET = 0x0b,
+    SET_SPEED = 0x0c,
+    CONTROL = 0x0d,
+    CHIP_INFO = 0x11,
+  };
+
+  enum ControlSubcommand : uint8_t {
+    PROBE_INFO = 0x01,
+    ATTACH = 0x02,
+    MEMORY_SPLIT = 0x04,
+    DETACH = 0xff,
+  };
+
+  enum ProgramSubcommand : uint8_t {
+    WRITE_FLASH = 0x02,
+    WRITE_FLASH_LOADER = 0x05,
+    FLASH_LOADER_DONE = 0x07,
+    PROGRAM_END = 0x08,
+    READ_MEMORY = 0x0c,
+  };
+
+  enum ProtectSubcommand : uint8_t {
+    READ_PROTECT_STATUS = 0x01,
+    WRITE_PROTECT_STATUS = 0x04,
+  };
+
+  enum DebugOperation : uint8_t {
+    DEBUG_NOP = 0,
+    DEBUG_READ = 1,
+    DEBUG_WRITE = 2
+  };
+  enum DebugStatus : uint8_t { DEBUG_OK = 0, DEBUG_FAILED = 2 };
+
   /// What the data endpoint is carrying.
   enum DataMode {
     DATA_IDLE,
