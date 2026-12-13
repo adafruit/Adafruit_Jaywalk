@@ -82,17 +82,20 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 
 ## I2C
 
-- [ ] Use a separate Wire sketch (UART disabled). Attach a known QT sensor,
+- [x] Use a separate Wire sketch (UART disabled). Attach a known QT sensor,
   read its device ID and measurements at 100 kHz and 400 kHz.
   At 3.3 V the TMP119 returned ID `0x2117` and about 21 °C at both settings.
-  SCL measured 100.7 kHz and 460.9 kHz respectively. Actual 400 kHz is unverified.
+  SCL measured 100.7 kHz and 460.9 kHz respectively with the stock BSP.
 - [ ] Confirm PB6=SCL and PB7=SDA and fit/use known pullups; the probe has no
   onboard I2C pullups. Scope idle voltage, ACKs, rise time and low level.
-- [ ] Test the 5 V VOUT position only with a compatible sensor/breakout and
+  At 5 V and 100 kHz, median 30–70% rise times were 331 ns on SDA and 290 ns on SCL.
+- [x] Test the 5 V VOUT position only with a compatible sensor/breakout and
   suitable pullup arrangement; VOUT selection does not provide level shifting.
-  With the Adafruit TMP119 at 4.82 V, reads failed at both settings after a
-  cold power-up. During a 1.6 ms capture SDA stayed high near 4.82 V and SCL
-  stayed high near 4.92 V.
+  At 4.82 V, the stock 400 kHz setting reported arbitration loss and left the
+  controller busy with both wires high. Restarting Wire restored 100 kHz reads.
+  With the 48 MHz peripheral clock, fast-mode 2:1 and CCR = 40, the TMP119
+  returned ID `0x2117` and about 20 °C at both rates. SCL measured 100.7 kHz
+  and 403.2 kHz. The fast-mode change was in the bench sketch.
 
 ## Debug connectors and target voltage
 
