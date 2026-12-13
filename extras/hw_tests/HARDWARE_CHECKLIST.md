@@ -99,6 +99,9 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   at 1 MHz with hand-wired SWD and at 2 and 4 MHz with the SWD cable.
   Firmware: [Jaywalk ee41181](https://github.com/adafruit/Adafruit_Jaywalk/commit/ee411814a9a80c9a2b5c5beae6e40e894cf46357)
   with [Adafruit DAP dad8c10](https://github.com/adafruit/Adafruit_DAP/commit/dad8c1014cc13952c9e83344a0cf3276da9aae01).
+- [x] Metro RP2040, 2026-12-13. OpenOCD programmed and verified the 70,944-byte
+  Blink image over SWD at 4 MHz. After reset, the red D13 LED blinked one second
+  on and one second off.
 - [ ] With a known 3.3 V SWD target dev board, read its ID, halt/resume, erase,
   program a disposable test image and verify it. Check both J1 and J3, one
   target at a time. Record maximum reliable clock rate and cable length.
