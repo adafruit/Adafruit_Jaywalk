@@ -16,6 +16,8 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   Verify ground continuity on every connector and header.
 - [ ] Power from USB with a current meter/limited supply. Record idle current,
   USB input, post-diode USB rail, and regulated 3.3 V. Check for hot parts.
+  With the bench sketch idle, the headers measured 4.45 V after the diode
+  and 3.317 V on both 3.3 V and VOUT with the switch set to 3.3 V.
 - [ ] Scope 3.3 V during startup, USB enumeration, and LED changes. Record
   ripple and minimum voltage; no resets or supply collapse are acceptable.
 - [ ] With external loads disconnected, test both VOUT switch positions.
@@ -30,7 +32,8 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 
 ## USB, buttons and recovery
 
-- [ ] BOOT held across RESET enumerates the WCH ROM bootloader (4348:55E0).
+- [x] BOOT held across RESET enumerated the WCH ROM bootloader (4348:55E0).
+  Releasing BOOT and resetting restored the bench application.
 - [ ] Identify the MCU with the uploader, program the test image, and verify
   its contents using the uploader's verify operation/result.
 - [ ] Release BOOT and reset: the application enumerates as USB CDC and starts
@@ -39,12 +42,16 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   using a direct port and a hub. No enumeration failures or unexpected resets.
 - [ ] In an input-only button test, PB8 follows BOOT and returns low on release.
   Confirm RESET restarts the application and remains usable after LED setup.
+  The BOOT header measured 0 V released and 3.303 V asserted, but the sketch
+  read PB8 low in both states.
 - [ ] Repeat BOOT+RESET recovery after application programming. The ROM uploader
   uses the official WCH driver. Installed TinyUF2 supports ordinary drag-and-drop
   updates with the built-in Windows mass-storage driver.
-- [ ] Double-click RESET enters DAPBOOT; upload and verify an application.
-- [ ] With this TinyUF2 test application, open CDC at 1200 baud with DTR, then
-  close it: DAPBOOT mounts without pressing a button.
+- [x] Double-click RESET entered DAPBOOT. After upload, all 115 UF2 payload
+  blocks in CURRENT.UF2 matched the built image. The application USB serial
+  stayed the same across reflashes and ROM recovery.
+- [x] Opening the bench application's CDC port at 1200 baud with DTR and then
+  closing it mounted DAPBOOT.
 
 ## LEDs
 
@@ -68,15 +75,23 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   On 2026-12-13 the Metro RP2040 echoed all 256 byte values at 115200 8N1
   with its RX/TX switch to the right. An 8,192-byte round trip matched exactly
   in 5.39 seconds.
-- [ ] Scope PB6 TX: idle high near 3.3 V, 8.68 us bits at 115200, correct 8N1
-  framing. Check RX at the MCU end as well as at the connector.
-- [ ] Use a known 5 V UART transmitter into PB7 RX while the probe is powered;
-  verify received data and scope the actual input level. Do not feed 5 V into
-  SWO or ADC pins. Verify that the other device accepts the probe's 3.3 V TX.
+- [x] PB6 TX idled at 3.315 V. Routing TX to PA0/TIM2_CH1 measured 8.68 µs
+  per bit and 86.77 µs per 8N1 frame at 115200 baud using 55, 00 and FF hex.
+- [ ] Scope PB6 TX and compare the RX waveform at the MCU and the connector.
+  Keep 5 V test signals off SWO and ADC pins.
+- [x] The 5 V Nano's D1/TX measured 4.58 V at Jaywalk PB7/RX. At 115200 8N1,
+  Jaywalk captured every reply byte in four read-only AVRDUDE sessions, matching
+  the Nano USB port's receive log. The Nano's USB-UART also received Jaywalk's
+  20-byte identification string at 3.3 V.
 - [x] Metro RP2040, 2026-12-13. All 256 byte values echoed in order at 9600,
   115200 and 1,000,000 baud (8N1). At 1 Mbaud the polling test sketch received
   8 of 15 bytes in the Metro's identification burst. The DMA bridge received
   all 15 on the same wiring and echoed all 256 byte values exactly.
+- [x] DMA bridge with PB6 looped to PB7 on the header. Binary bursts matched
+  byte for byte for 512 bytes at 9600, 4,096 at 115200 and 8,192 at 1 Mbaud.
+  Jaywalk TX to the Nano USB port also passed at each rate. The reverse path
+  lost bytes. The Nano USB port's own D0-to-D1 fixture loopback returned no
+  bytes at 115200.
 - [x] With the TMP119 connected, its VIN measured 3.27 V in the 3.3 V position
   and 4.82 V in the USB/5 V position. Power was removed between settings.
 
@@ -168,3 +183,6 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   one was driven at a time.
 - [ ] Run USB traffic, UART loopback and LED cycling together for a sustained
   soak, then power-cycle and repeat. Log error counts and measured temperatures.
+  The 115200-baud header loopback transferred 1,048,576 bytes in 230 seconds
+  with zero mismatches while the firmware cycled the LEDs. After a reset and
+  reflash, another 16,384 bytes matched. Cold-power and thermal checks remain.
