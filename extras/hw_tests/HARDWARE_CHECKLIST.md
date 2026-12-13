@@ -96,6 +96,8 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   With the 48 MHz peripheral clock, fast-mode 2:1 and CCR = 40, the TMP119
   returned ID `0x2117` and about 20 °C at both rates. SCL measured 100.7 kHz
   and 403.2 kHz. The fast-mode change was in the bench sketch.
+  After a USB power cycle at 5 V, 191 reads at 100 kHz and 340 at the corrected
+  400 kHz setting passed with zero errors and no bus recovery.
 
 ## Debug connectors and target voltage
 
