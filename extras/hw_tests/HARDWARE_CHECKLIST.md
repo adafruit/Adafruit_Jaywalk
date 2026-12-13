@@ -73,8 +73,9 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 - [ ] Use a known 5 V UART transmitter into PB7 RX while the probe is powered;
   verify received data and scope the actual input level. Do not feed 5 V into
   SWO or ADC pins. Verify that the other device accepts the probe's 3.3 V TX.
-- [ ] Repeat with a dedicated baud-rate test at the rates intended for release
-  (for example 9600, 115200 and 1 Mbaud); log errors and maximum verified rate.
+- [x] Metro RP2040, 2026-12-13. All 256 byte values echoed in order at 9600,
+  115200 and 1,000,000 baud (8N1). At 1 Mbaud the test bridge also received
+  only 8 of 15 bytes in the Metro's separate identification message.
 - [ ] Verify both QT VOUT selections with a load rated for that voltage.
   Power down before changing the selection or wiring.
 
