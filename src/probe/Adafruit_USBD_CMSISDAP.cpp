@@ -31,6 +31,9 @@ static void note_debug_activity(const uint8_t *resp, uint32_t len) {
     header = 4; // command, 16-bit count, ACK
     break;
   case ID_DAP_JTAG_SEQUENCE:
+#ifdef ID_DAP_SWD_SEQUENCE
+  case ID_DAP_SWD_SEQUENCE:
+#endif
   case ID_DAP_SWJ_SEQUENCE:
     if (len < 2 || resp[1] != DAP_OK) {
       return;
