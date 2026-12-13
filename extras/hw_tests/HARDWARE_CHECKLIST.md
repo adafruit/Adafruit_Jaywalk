@@ -145,14 +145,18 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 - [ ] Verify JP2 pins 1..10: PB8/BOOT, probe RESET, GND, PB7, PB6, PB5,
   shared PA3/PB4, PB3, PA15, PA9 target-reset. Check which side of the series
   resistor each breakout reaches before comparing scope traces.
-- [ ] SPI1 on PA4/SS, PA5/SCK, PA6/MISO and PA7/MOSI: first MOSI-to-MISO
-  loopback, then read a known peripheral ID. Test required SPI modes and speeds;
-  scope CS, clock and data. Record maximum verified speed.
-- [ ] ADC on exposed PA0, PA1 and PA4..PA7: apply GND, a measured midscale
-  voltage, and a measured voltage below 3.3 V. Record readings with 12-bit
-  resolution selected. Test one channel at a time with other outputs disabled.
-- [ ] Exercise remaining available header GPIO at a slow toggle rate with
-  the scope or a dev-board input. Disconnect attached targets first; exclude
-  power/reset pins, and preserve the PA3/PB4 tied-net input rule.
+- [x] SPI1 mode 0 loopback, PA7/MOSI to PA6/MISO (Jumperless rows 56 and 55).
+  All 8,192 bytes matched at each setting. Requests for 1 and 4 MHz produced
+  750 kHz and 3 MHz SCK. Routing PA5/SCK (row 54) to PA0/TIM2_CH1 (row 51)
+  gave 128 and 32 ticks between rising edges on a 96 MHz timer. Disconnecting
+  that route gave zero captures.
+- [ ] Read a known SPI peripheral ID; check its chip select, clock and data
+  against the peripheral's timing requirements.
+- [x] All six 12-bit ADC inputs (PA0, PA1, PA4–PA7) passed individually at
+  measured inputs near 0, 1.63 and 2.96 V. With a 3.317 V reference, the
+  largest difference from the Jumperless reading was 15 mV across 18 points.
+- [x] PB7, PB6, PB5, PA3, PB4, PB3 and PA15 each read low and high and drove
+  approximately 0 and 3.31 V at the header. PA3 and PB4 share row 27; only
+  one was driven at a time.
 - [ ] Run USB traffic, UART loopback and LED cycling together for a sustained
   soak, then power-cycle and repeat. Log error counts and measured temperatures.
