@@ -7,8 +7,7 @@
  * - DAP_TransferConfigure: idle cycles raised to DAP_HOST_MIN_IDLE_CYCLES
  * - DAP_SWJ_Clock: use a calibrated SWD rate when available, otherwise
  *   convert the requested frequency to the engine's delay count
- * - DAP_Info protocol version: reported as "1.10", the CMSIS-DAP version
- *   whose commands the engine implements
+ * - DAP_Info protocol version: reflect the SWD commands in the linked engine
  *
  */
 
@@ -40,6 +39,60 @@ static void put32(uint8_t *p, uint32_t v) {
 // Trace uses the existing command endpoint.
 static uint8_t swo_transport;
 static uint8_t swo_mode;
+
+#ifdef ID_DAP_SWD_SEQUENCE
+static const char protocol_version[] = "1.20";
+
+static unsigned swd_sequence_bytes(uint8_t info) {
+  unsigned bits = info & 0x3f;
+  return bits ? (bits + 7) / 8 : 8; // Zero encodes 64 clocks.
+}
+
+// A capture consumes space only in the reply. Validate both packets before
+// clocking the target so a malformed command cannot leave it half-selected.
+static uint16_t swd_sequence(uint8_t* req, uint16_t len, uint8_t* resp) {
+  resp[0] = ID_DAP_SWD_SEQUENCE;
+  resp[1] = DAP_ERROR;
+  if (len < 2 || len > DAP_CONFIG_PACKET_SIZE || !req[1]) {
+    return 2;
+  }
+  uint16_t in = 2, out = 2;
+  for (unsigned i = 0; i < req[1]; i++) {
+    if (in >= len) {
+      return 2;
+    }
+    uint8_t info = req[in++];
+    unsigned bytes = swd_sequence_bytes(info);
+    if (info & 0x80) {
+      out += bytes;
+    } else {
+      in += bytes;
+    }
+    if ((info & 0x40) || in > len || out > DAP_CONFIG_PACKET_SIZE) {
+      return 2;
+    }
+  }
+  in = out = 2;
+  for (unsigned i = 0; i < req[1]; i++) {
+    uint8_t info = req[in++];
+    unsigned bytes = swd_sequence_bytes(info);
+    bool capture = (info & 0x80) != 0;
+    if (!dap_swd_sequence(info, capture ? &resp[out] : &req[in],
+                          i + 1 == req[1])) {
+      return 2;
+    }
+    if (capture) {
+      out += bytes;
+    } else {
+      in += bytes;
+    }
+  }
+  resp[1] = DAP_OK;
+  return out;
+}
+#else
+static const char protocol_version[] = "1.10";
+#endif
 
 /*! @brief Handle a SWO request, or return zero for another command.
  * @param req Request packet.
@@ -175,6 +228,11 @@ uint32_t dap_host_request(uint8_t *request, uint16_t len, uint8_t *response) {
   if (!len) {
     return 0;
   }
+#ifdef ID_DAP_SWD_SEQUENCE
+  if (request[0] == ID_DAP_SWD_SEQUENCE) {
+    return swd_sequence(request, len, response);
+  }
+#endif
   // LED_BUILTIN is the active-high TX activity LED. Acknowledge host
   // connection status without letting it latch that LED on after disconnect.
   if (request[0] == ID_DAP_LED) {
@@ -228,9 +286,8 @@ uint32_t dap_host_request(uint8_t *request, uint16_t len, uint8_t *response) {
       response[1] = sizeof(JAYWALK_USB_PRODUCT);
       memcpy(&response[2], JAYWALK_USB_PRODUCT, sizeof(JAYWALK_USB_PRODUCT));
     } else if (id == DAP_INFO_FW_VER) {
-      static const char version[] = "1.10"; // CMSIS-DAP protocol version
-      response[1] = sizeof(version);        // length, including the NUL
-      memcpy(&response[2], version, sizeof(version));
+      response[1] = sizeof(protocol_version);
+      memcpy(&response[2], protocol_version, sizeof(protocol_version));
     } else if (!((id >= 0x01 && id <= 0x06) || id == 0xF0 || id == 0xFE ||
                  id == 0xFF)) {
       response[1] = 0; // not provided by the engine
