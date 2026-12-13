@@ -77,17 +77,22 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   115200 and 1,000,000 baud (8N1). At 1 Mbaud the polling test sketch received
   8 of 15 bytes in the Metro's identification burst. The DMA bridge received
   all 15 on the same wiring and echoed all 256 byte values exactly.
-- [ ] Verify both QT VOUT selections with a load rated for that voltage.
-  Power down before changing the selection or wiring.
+- [x] With the TMP119 connected, its VIN measured 3.27 V in the 3.3 V position
+  and 4.82 V in the USB/5 V position. Power was removed between settings.
 
 ## I2C
 
 - [ ] Use a separate Wire sketch (UART disabled). Attach a known QT sensor,
   read its device ID and measurements at 100 kHz and 400 kHz.
+  At 3.3 V the TMP119 returned ID `0x2117` and about 21 °C at both settings.
+  SCL measured 100.7 kHz and 460.9 kHz respectively. Actual 400 kHz is unverified.
 - [ ] Confirm PB6=SCL and PB7=SDA and fit/use known pullups; the probe has no
   onboard I2C pullups. Scope idle voltage, ACKs, rise time and low level.
 - [ ] Test the 5 V VOUT position only with a compatible sensor/breakout and
   suitable pullup arrangement; VOUT selection does not provide level shifting.
+  With the Adafruit TMP119 at 4.82 V, reads failed at both settings after a
+  cold power-up. During a 1.6 ms capture SDA stayed high near 4.82 V and SCL
+  stayed high near 4.92 V.
 
 ## Debug connectors and target voltage
 
