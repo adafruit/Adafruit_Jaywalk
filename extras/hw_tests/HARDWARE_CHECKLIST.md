@@ -62,9 +62,12 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 
 - [ ] Local loopback: QT yellow TX to blue RX, red/black unconnected. Require
   repeated PASS for all 256 byte values at 115200, with no new failures.
-- [ ] Remove loopback. Attach a known 3.3 V dev-board UART with crossed TX/RX
+- [x] Remove loopback. Attach a known 3.3 V dev-board UART with crossed TX/RX
   and common ground. Send `b` over USB and compare traffic in both directions.
   Test binary data and sustained traffic, not just printable characters.
+  On 2026-12-13 the Metro RP2040 echoed all 256 byte values at 115200 8N1
+  with its RX/TX switch to the right. An 8,192-byte round trip matched exactly
+  in 5.39 seconds.
 - [ ] Scope PB6 TX: idle high near 3.3 V, 8.68 us bits at 115200, correct 8N1
   framing. Check RX at the MCU end as well as at the connector.
 - [ ] Use a known 5 V UART transmitter into PB7 RX while the probe is powered;
