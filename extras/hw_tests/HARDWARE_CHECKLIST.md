@@ -125,6 +125,8 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   full 5 V target compatibility; this probe drives only 3.3 V.
 - [ ] Drive PA9 target-reset as open drain: verify low at target, release to
   the target's pullup, and successful connect-under-reset with a suitable target.
+  With the Nano jumper on row 30, the row measured 4.59 V released and
+  4.54 V when Jaywalk asserted reset. The PA9 reset path is still unverified.
 - [ ] JTAG-capable target: read IDCODE, scan the chain, halt/resume and program
   using TCK/PB3, TMS/PA15, TDI/PB5 and TDO/PB4. Compare against a known probe.
 - [ ] SWO-capable target: generate a known trace pattern and receive it via
@@ -150,8 +152,14 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   750 kHz and 3 MHz SCK. Routing PA5/SCK (row 54) to PA0/TIM2_CH1 (row 51)
   gave 128 and 32 ticks between rising edges on a 96 MHz timer. Disconnecting
   that route gave zero captures.
-- [ ] Read a known SPI peripheral ID; check its chip select, clock and data
-  against the peripheral's timing requirements.
+- [x] Adafruit SPI flash breakout, mode 0. With CS on PA4, command `0x9F`
+  returned `EF 40 15` when selected and `FF FF FF` with CS held high and
+  MISO pulled up. All 64 deselect/reselect cycles passed at each of the two
+  SCK rates above. The breakout's 3 V pin measured 3.31 V.
+- [x] Classic Nano AVR ISP signature. Jaywalk drove MOSI on PB6 and SCK on
+  PB3 and read MISO on the 5 V-tolerant PB7. Jumperless pulsed the socket's
+  reset with SCK low. All three sessions returned programming-enable echo
+  `53` and ATmega328P signature `1E 95 0F`. The query only read the ID.
 - [x] All six 12-bit ADC inputs (PA0, PA1, PA4–PA7) passed individually at
   measured inputs near 0, 1.63 and 2.96 V. With a 3.317 V reference, the
   largest difference from the Jumperless reading was 15 mV across 18 points.
