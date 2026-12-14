@@ -43,7 +43,8 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 - [ ] In an input-only button test, PB8 follows BOOT and returns low on release.
   Confirm RESET restarts the application and remains usable after LED setup.
   The BOOT header measured 0 V released and 3.303 V asserted, but the sketch
-  read PB8 low in both states.
+  read PB8 low in both states. As an output, PB8 drove the header to 3.30 V
+  and the board's pulldown returned it to 0 V on release.
 - [ ] Repeat BOOT+RESET recovery after application programming. The ROM uploader
   uses the official WCH driver. Installed TinyUF2 supports ordinary drag-and-drop
   updates with the built-in Windows mass-storage driver.
@@ -157,11 +158,18 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 
 ## Headers, SPI and ADC
 
-- [ ] Verify JP1 pins 1..10: post-diode USB, GND, 3.3 V, VOUT, PA7, PA6,
-  PA5, PA4, PA1, PA0. Check silk against continuity.
-- [ ] Verify JP2 pins 1..10: PB8/BOOT, probe RESET, GND, PB7, PB6, PB5,
-  shared PA3/PB4, PB3, PA15, PA9 target-reset. Check which side of the series
-  resistor each breakout reaches before comparing scope traces.
+- [x] JP1 pins 1–10 (rows 60 down to 51) matched the board file in order:
+  post-diode USB (4.47 V), GND, 3.3 V (3.31 V), VOUT (3.30 V in the 3.3 V
+  position), PA7, PA6, PA5, PA4, PA1 and PA0.
+- [x] JP2 pins 1–9 (rows 21–29) matched BOOT/PB8, probe RESET, GND, PB7,
+  PB6, PB5, shared PA3/PB4, PB3 and PA15. Double-pulsing row 22 entered
+  DAPBOOT. Each ground pin independently pulled a weakly biased PA0 low.
+- [x] Across both headers, driving one signal row high at a time raised only
+  its assigned GPIO inputs. PA3 and PB4 both responded on row 27. All 13
+  GPIOs drove their assigned rows to approximately 0 and 3.31 V individually.
+- [ ] JP2 pin 10 (row 30), PA9 target-reset, still needs a passing reset test.
+  In the board file JP2 pin 10 is on the connector side of R3. Pins 8 and 9
+  are on the MCU side of R12 and R11 respectively.
 - [x] SPI1 mode 0 loopback, PA7/MOSI to PA6/MISO (Jumperless rows 56 and 55).
   All 8,192 bytes matched at each setting. Requests for 1 and 4 MHz produced
   750 kHz and 3 MHz SCK. Routing PA5/SCK (row 54) to PA0/TIM2_CH1 (row 51)
@@ -175,9 +183,12 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   PB3 and read MISO on the 5 V-tolerant PB7. Jumperless pulsed the socket's
   reset with SCK low. All three sessions returned programming-enable echo
   `53` and ATmega328P signature `1E 95 0F`. The query only read the ID.
-- [x] All six 12-bit ADC inputs (PA0, PA1, PA4–PA7) passed individually at
+- [x] All six JP1 ADC inputs (PA0, PA1, PA4–PA7) passed individually at
   measured inputs near 0, 1.63 and 2.96 V. With a 3.317 V reference, the
   largest difference from the Jumperless reading was 15 mV across 18 points.
+- [x] PA3 on JP2 pin 7 also passed as an ADC input with PB4 released.
+  At 0.00, 1.47, 2.69 and 3.30 V the readings were 18, 1833, 3334 and
+  4095 counts. The largest difference from Jumperless was 15 mV.
 - [x] PB7, PB6, PB5, PA3, PB4, PB3 and PA15 each read low and high and drove
   approximately 0 and 3.31 V at the header. PA3 and PB4 share row 27; only
   one was driven at a time.
