@@ -1,7 +1,7 @@
 # Adafruit Jaywalk rev A hardware checklist
 
 Record board ID, firmware commit, supply voltage/current, connected target,
-scope measurements, and pass/fail for each section. Unchecked means untested.
+scope measurements, and pass/fail for each section. Unchecked items still need verification.
 Use the actual assembled board's markings to confirm connector orientation.
 Open [hardware_test.ino](hardware_test/hardware_test.ino), select **Adafruit Jaywalk**,
 and upload through TinyUF2. Open the serial monitor at 115200 for the UART loopback
@@ -34,10 +34,9 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 
 - [x] BOOT held across RESET enumerated the WCH ROM bootloader (4348:55E0).
   Releasing BOOT and resetting restored the bench application.
-- [ ] Identify the MCU with the uploader, program the test image, and verify
-  its contents using the uploader's verify operation/result.
-- [ ] Release BOOT and reset: the application enumerates as USB CDC and starts
-  the LED sequence without opening a serial monitor.
+- [x] The WCH ROM uploader programmed and verified the CH32V203 test image.
+- [x] With BOOT released, the application enumerated as USB CDC and started
+  the LED sequence automatically after reset and USB power cycling.
 - [ ] Repeat reset, unplug/replug, and USB-C cable reversal. Check CDC traffic
   using a direct port and a hub. No enumeration failures or unexpected resets.
 - [ ] In an input-only button test, PB8 follows BOOT and returns low on release.
@@ -45,9 +44,8 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   The BOOT header measured 0 V released and 3.303 V asserted, but the sketch
   read PB8 low in both states. As an output, PB8 drove the header to 3.30 V
   and the board's pulldown returned it to 0 V on release.
-- [ ] Repeat BOOT+RESET recovery after application programming. The ROM uploader
-  uses the official WCH driver. Installed TinyUF2 supports ordinary drag-and-drop
-  updates with the built-in Windows mass-storage driver.
+- [x] Repeated BOOT+RESET recovery after programming using the official WCH
+  driver. TinyUF2 updates used the built-in Windows mass-storage driver.
 - [x] Double-click RESET entered DAPBOOT. After upload, all 115 UF2 payload
   blocks in CURRENT.UF2 matched the built image. The application USB serial
   stayed the same across reflashes and ROM recovery.
@@ -56,20 +54,22 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 
 ## LEDs
 
-- [ ] Startup flashes RX alone, then TX alone, matching silkscreen labels.
-- [ ] NeoPixel shows red, green, blue, white, off in that order, with no random
-  flicker. Check repeatability after resets and USB power cycles.
+- [x] Both yellow LEDs flashed independently at startup.
+- [ ] Confirm RX lights first, then TX, against the printed labels.
+- [x] The NeoPixel cycled red, green, blue, white and off. The sequence
+  repeated after a USB power cycle. DAPBOOT showed steady green.
 - [ ] Scope PB1 at the NeoPixel DIN: approximately 1.25 us bit period (800 kHz),
   distinct short/long high pulses, and at least 200 us reset-low between frames.
   Check clean edges and actual LED supply voltage. Repeat at the lowest
   intended supply condition; this assembled LED is operated at 3.3 V.
-- [ ] Check RX/TX independent control and traffic indication. The short TX
-  burst during loopback may be easier to see on the scope than by eye.
+- [x] Both yellow LEDs pulsed during SWD and JTAG transfers to the EK-RA8M1
+  and went dark when traffic stopped.
 
 ## UART and QT power
 
-- [ ] Local loopback: QT yellow TX to blue RX, red/black unconnected. Require
-  repeated PASS for all 256 byte values at 115200, with no new failures.
+- [x] Local QT loopback, yellow TX to blue RX with red and black disconnected.
+  All 256 values passed at 115200 for 36 rounds after target programming
+  and 19 rounds after a USB power cycle.
 - [x] Remove loopback. Attach a known 3.3 V dev-board UART with crossed TX/RX
   and common ground. Send `b` over USB and compare traffic in both directions.
   Test binary data and sustained traffic, not just printable characters.
@@ -102,9 +102,13 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   read its device ID and measurements at 100 kHz and 400 kHz.
   At 3.3 V the TMP119 returned ID `0x2117` and about 21 °C at both settings.
   SCL measured 100.7 kHz and 460.9 kHz respectively with the stock BSP.
-- [ ] Confirm PB6=SCL and PB7=SDA and fit/use known pullups; the probe has no
-  onboard I2C pullups. Scope idle voltage, ACKs, rise time and low level.
-  At 5 V and 100 kHz, median 30–70% rise times were 331 ns on SDA and 290 ns on SCL.
+- [x] PB6=SCL and PB7=SDA. The TMP119 acknowledged address `0x48` at both
+  rates. At 400 kHz the scope showed SDA/SCL high at 3.28/3.36 V and
+  4.82/4.91 V respectively. Median lows were within 0.04 V of ground.
+- [ ] Check Fast-mode rise time with the intended cable and pullups. Jaywalk
+  has no onboard I2C pullups. On the probed TMP119 bus at 400 kHz, median
+  30–70% SDA/SCL rises were about 350/300 ns at 3.3 V and 320/290 ns at 5 V.
+  SDA exceeded the [300 ns Fast-mode limit](https://community.nxp.com/pwmxy87654/attachments/pwmxy87654/other/19118/1/UM10204.pdf#page=48).
 - [x] Test the 5 V VOUT position only with a compatible sensor/breakout and
   suitable pullup arrangement; VOUT selection does not provide level shifting.
   At 4.82 V, the stock 400 kHz setting reported arbitration loss and left the
@@ -114,6 +118,9 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
   and 403.2 kHz. The fast-mode change was in the bench sketch.
   After a USB power cycle at 5 V, 191 reads at 100 kHz and 340 at the corrected
   400 kHz setting passed with zero errors and no bus recovery.
+- [x] Repeated with ordinary Wire calls and the [CH32 core fix](https://github.com/ch32-community/arduino_core_ch32/pull/189).
+  All 1,575 TMP119 ID and temperature read pairs passed. SCL measured
+  100.74/395.82 kHz at 3.3 V and 100.76/402.97 kHz at 5 V.
 
 ## Debug connectors and target voltage
 
@@ -125,6 +132,8 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 - [ ] Apply known VTREF values to J1 pin 1 with common ground: 0, 1.8, 3.3,
   and 5 V. Measure PA2 at approximately 0, 0.9, 1.65 and 2.5 V; compare ADC
   readings with the meter and account for resistor/reference tolerances.
+  With J1 disconnected, PA2 read 1–2 counts out of 4095. Only J1 exposes
+  VTREF. The open-input reading does not verify the 10 kΩ/10 kΩ divider.
 - [x] Original Raspberry Pi Pico (RP2040), Rev A bench test, 2026-12-13.
   Stock OpenOCD selected, halted, and resumed both Cortex-M0+ cores independently
   at 1 MHz with hand-wired SWD and at 2 and 4 MHz with the SWD cable.
@@ -133,28 +142,36 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 - [x] Metro RP2040, 2026-12-13. OpenOCD programmed and verified the 70,944-byte
   Blink image over SWD at 4 MHz. After reset, the red D13 LED blinked one second
   on and one second off.
-- [ ] With a known 3.3 V SWD target dev board, read its ID, halt/resume, erase,
-  program a disposable test image and verify it. Check both J1 and J3, one
-  target at a time. Record maximum reliable clock rate and cable length.
+- [x] EK-RA8M1 over SWD and JTAG on J1. At each of 1, 2 and 4 MHz, OpenOCD
+  halted the Cortex-M85, read the PC and CPUID (`0x410FD232`) and confirmed
+  resume three times per interface. The scope measured SWCLK at 1.007,
+  1.975 and 4.032 MHz and TCK at 1.008, 1.975 and 4.032 MHz.
+- [x] Nordic PCA10056 over SWD at 4 MHz. Two passes each verified 65,539
+  bytes of flash and three 16,387-byte RAM patterns.
+- [ ] Record the maximum reliable SWD programming rate and cable length
+  separately for J1 and J3.
 - [ ] Scope SWCLK and bidirectional SWDIO at the target. Check turnaround,
   edges and voltage levels. GPIO inputs being 5 V tolerant does not establish
   full 5 V target compatibility; this probe drives only 3.3 V.
-- [ ] Drive PA9 target-reset as open drain: verify low at target, release to
-  the target's pullup, and successful connect-under-reset with a suitable target.
-  With the Nano jumper on row 30, the row measured 4.59 V released and
-  4.54 V when Jaywalk asserted reset. The PA9 reset path is still unverified.
-- [ ] JTAG-capable target: read IDCODE, scan the chain, halt/resume and program
-  using TCK/PB3, TMS/PA15, TDI/PB5 and TDO/PB4. Compare against a known probe.
-- [ ] SWO-capable target: generate a known trace pattern and receive it via
-  PA3 (UART receive) or the intended capture implementation. Scope the signal;
-  compare expected content and establish the supported baud/rate.
-- [ ] Connect a separately powered Metro CH32V467RET with a straight-through
-  10-pin ribbon (match pin 1). Send `i` and check that all ten SWIO chip-ID reads pass.
-- [ ] On a disposable CH32V467RET target, send `p`. This erases and overwrites
-  `0x0807F000..0x0807FFFF`. Require PASS for the 4 KiB write and readback.
-- [ ] Verify LinkE USB programming with a host tool: identify the CH32 target,
-  program a disposable flash pattern, read it back, compare, and reset.
-- [ ] Install and run a complete CH32 target application.
+- [ ] Verify reset at J1 pin 10 with a target pullup and connect under reset.
+  The Nano fixture measured 4.59 V released and 4.54 V asserted. The isolated
+  header test below passed. The Nano result remains unexplained.
+- [x] Metro ESP32-S3 Rev A with external JTAG enabled. OpenOCD scanned both
+  TAPs (IDCODE `0x120034e5` each) and examined both cores.
+- [ ] Program a JTAG target and compare against a known probe.
+- [x] Nordic PCA10056 SWO on PA3 with concurrent 4 MHz SWD reads. Captures
+  at 250 kbaud, 1 Mbaud and 2 Mbaud returned 499, 501 and 502 consecutive
+  ITM messages in five seconds each with the [pyOCD timestamp fix](https://github.com/pyocd/pyOCD/pull/2126).
+  After forced overflow, the host drained all 2,048 retained bytes.
+- [ ] Scope the SWO waveform at the connector.
+- [x] Separately powered Metro CH32V467RET Rev A on a straight 10-pin ribbon.
+  Command `i` returned SWIO ID `0x46750012` on all ten reads.
+- [x] Command `p` erased, programmed and verified all 4 KiB at
+  `0x0807F000..0x0807FFFF` in 2,496 ms. This overwrites the target sector.
+- [x] WCH-LinkE USB programming on the Metro. Both the initial 4 KiB readback
+  and the readback after reconnecting matched the test pattern byte for byte.
+- [x] Installed a complete application over SWIO using the serial programmer.
+  The Metro blinked orange.
 
 ## Headers, SPI and ADC
 
@@ -167,9 +184,14 @@ for SWD, JTAG, SWO and WCH-LinkE, and separate peripheral sketches for I2C, SPI 
 - [x] Across both headers, driving one signal row high at a time raised only
   its assigned GPIO inputs. PA3 and PB4 both responded on row 27. All 13
   GPIOs drove their assigned rows to approximately 0 and 3.31 V individually.
-- [ ] JP2 pin 10 (row 30), PA9 target-reset, still needs a passing reset test.
-  In the board file JP2 pin 10 is on the connector side of R3. Pins 8 and 9
-  are on the MCU side of R12 and R11 respectively.
+- [x] JP2 pin 10 (tRST) jumpered directly to PA0 off Jumperless, 2026-12-15.
+  All 20 cycles passed. PA9 pulled PA0 low through R3 in open-drain mode
+  and PA0's weak pullup restored a logic high on release. With PA0 sampling
+  as an ADC, PA9 open-drain low read 0–4 counts and its internal pullup read
+  4087–4095. On Jumperless with the Nano reset jumper removed, the same
+  test read 1786 and 2421 counts respectively.
+  JP2 pin 10 is on the connector side of R3. Pins 8 and 9 are on the MCU
+  side of R12 and R11 respectively.
 - [x] SPI1 mode 0 loopback, PA7/MOSI to PA6/MISO (Jumperless rows 56 and 55).
   All 8,192 bytes matched at each setting. Requests for 1 and 4 MHz produced
   750 kHz and 3 MHz SCK. Routing PA5/SCK (row 54) to PA0/TIM2_CH1 (row 51)
