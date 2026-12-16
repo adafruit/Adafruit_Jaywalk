@@ -16,12 +16,16 @@
 const uint32_t LED_TIME_MS = 40;
 const uint32_t BREAK_RECOVERY_MS = 100;
 uint32_t currentBaud;
-uint8_t replies[512];
-size_t tail, lastHead;
+volatile uint8_t replies[512];
+volatile uint32_t dmaWraps;
+uint32_t tail, lastHead;
 const uint16_t WIRE_PIN = GPIO_Pin_6;
 uint32_t lastTX, lastRX, breakEnd;
 bool txOn, rxOn;
 bool recovering;
+
+extern "C" void DMA1_Channel5_IRQHandler(void)
+    __attribute__((interrupt("WCH-Interrupt-fast")));
 
 void setup() {
   Serial.begin(115200);
@@ -51,6 +55,10 @@ void setup() {
   dma.DMA_Mode = DMA_Mode_Circular;
   dma.DMA_Priority = DMA_Priority_High;
   DMA_Init(DMA1_Channel5, &dma);
+  DMA_ClearFlag(DMA1_FLAG_GL5);
+  NVIC_ClearPendingIRQ(DMA1_Channel5_IRQn);
+  DMA_ITConfig(DMA1_Channel5, DMA_IT_TC, ENABLE);
+  NVIC_EnableIRQ(DMA1_Channel5_IRQn);
   DMA_Cmd(DMA1_Channel5, ENABLE);
 }
 
@@ -66,7 +74,7 @@ void loop() {
   }
 
   // Show activity when DMA receives bytes, even if USB is backed up.
-  size_t head = (sizeof(replies) - DMA1_Channel5->CNTR) % sizeof(replies);
+  uint32_t head = receivedBytes();
   if (head != lastHead) {
     lastHead = head;
     lastRX = millis();
@@ -76,15 +84,30 @@ void loop() {
 
   // With DTR low TinyUSB can overwrite queued bytes. Leave unsent replies
   // in the DMA ring and retry on the next pass through loop().
+  uint8_t packet[64];
   size_t room = tud_cdc_write_available();
   if (tail != head) {
-    size_t count = head > tail ? head - tail : sizeof(replies) - tail;
+    size_t count = head - tail;
+    if (count > sizeof(replies)) {
+      abortTransfer();
+      return;
+    }
+    if (count > sizeof(packet)) {
+      count = sizeof(packet);
+    }
     if (count > room) {
       count = room;
     }
     if (count) {
-      size_t sent = tud_cdc_write(replies + tail, count);
-      tail = (tail + sent) % sizeof(replies);
+      // DMA can lap us during the copy. Check before committing bytes to USB.
+      for (size_t i = 0; i < count; i++) {
+        packet[i] = replies[(tail + i) % sizeof(replies)];
+      }
+      if (receivedBytes() - tail > sizeof(replies)) {
+        abortTransfer();
+        return;
+      }
+      tail += tud_cdc_write(packet, count);
     }
     tud_cdc_write_flush();
     return;
@@ -92,23 +115,28 @@ void loop() {
 
   // Reserve space for the entire echo before sending anything to the AVR.
   // This loop is the only writer to the USB TX FIFO.
-  uint8_t command[64];
   size_t count = tud_cdc_available();
-  if (count > sizeof(command)) {
-    count = sizeof(command);
-  }
-  if (!count || count > room) {
+  if (!count || !room) {
     return;
   }
   uint32_t baud = Serial.baud();
-  count = tud_cdc_read(command, count);
+  if (baud == 300) {
+    // A double BREAK can arrive in one USB packet. Echo each zero separately.
+    count = 1;
+  } else if (count > sizeof(packet)) {
+    count = sizeof(packet);
+  }
+  if (count > room) {
+    return;
+  }
+  count = tud_cdc_read(packet, count);
   if (count == 0) {
     return;
   }
 
   // Leave 1200-baud bootloader entry to TinyUSB.
   if (baud == 300) {
-    if (count != 1 || command[0] != 0) {
+    if (packet[0] != 0) {
       return;
     }
   } else if (baud < 9600 || baud > 115200) {
@@ -119,9 +147,7 @@ void loop() {
   lastTX = millis();
   if (baud == 300) {
     // 300 baud is below the USART range. Hold the line low for a slow zero.
-    setLine(GPIO_Mode_Out_OD);
-    USART_Cmd(USART1, DISABLE);
-    currentBaud = 0;
+    releaseWire();
     GPIOB->BCR = WIRE_PIN;
     delay(30);
     GPIOB->BSHR = WIRE_PIN;
@@ -132,13 +158,53 @@ void loop() {
     if (baud != currentBaud) {
       configureUART(baud);
     }
-    if (!transmit(command, count)) {
+    if (!transmit(packet, count)) {
+      abortTransfer();
       return;
     }
   }
   // SerialUPDI expects the host bytes echoed before any target reply.
-  tud_cdc_write(command, count);
+  tud_cdc_write(packet, count);
   tud_cdc_write_flush();
+}
+
+extern "C" void DMA1_Channel5_IRQHandler(void) {
+  if (DMA_GetITStatus(DMA1_IT_TC5)) {
+    DMA_ClearITPendingBit(DMA1_IT_TC5);
+    dmaWraps++;
+  }
+}
+
+uint32_t receivedBytes() {
+  // Count full turns as well as the position so a full ring isn't empty.
+  // DMA keeps running while its IRQ is masked. Account for a pending wrap
+  // and retry if the counter reloads during the snapshot.
+  NVIC_DisableIRQ(DMA1_Channel5_IRQn);
+  uint32_t remaining;
+  do {
+    if (DMA_GetFlagStatus(DMA1_FLAG_TC5)) {
+      DMA_ClearFlag(DMA1_FLAG_TC5);
+      dmaWraps++;
+    }
+    remaining = DMA1_Channel5->CNTR;
+  } while (!remaining || DMA_GetFlagStatus(DMA1_FLAG_TC5));
+  uint32_t head = dmaWraps * sizeof(replies) + sizeof(replies) - remaining;
+  NVIC_EnableIRQ(DMA1_Channel5_IRQn);
+  return head;
+}
+
+void releaseWire() {
+  GPIO_SetBits(GPIOB, WIRE_PIN);
+  setLine(GPIO_Mode_Out_OD);
+  USART_Cmd(USART1, DISABLE);
+  currentBaud = 0;
+}
+
+void abortTransfer() {
+  // Let the host time out instead of sending a partial reply or stale command.
+  releaseWire();
+  tail = receivedBytes();
+  tud_cdc_read_flush();
 }
 
 void setLine(GPIOMode_TypeDef mode) {
