@@ -82,6 +82,16 @@ void loop() {
     recovering = false;
   }
 
+  // A 300-baud zero takes priority over errors and replies from the old
+  // exchange. Keep the host queue intact. Once the USART is off, a second
+  // BREAK must leave the first BREAK's echo alone.
+  uint8_t next;
+  if (currentBaud && queuedBytes && queuedBaud[baudTail] == 300 &&
+      tud_cdc_peek(&next) && next == 0) {
+    releaseWire();
+    tud_cdc_write_clear();
+  }
+
   // Show activity when DMA receives bytes, even if USB is backed up.
   uint32_t head = receivedBytes();
   if (receiveError()) {
@@ -161,7 +171,6 @@ void loop() {
   lastTX = millis();
   if (baud == 300) {
     // 300 baud is below the USART range. Hold the line low for a slow zero.
-    releaseWire();
     recovering = true;
     GPIOB->BCR = WIRE_PIN;
     bool connected = waitDuringBreak(30);
@@ -221,8 +230,6 @@ void resetTransfer() {
   // unread bytes. The first mount can happen before DMA is initialized.
   if (dmaReady) {
     releaseWire();
-    tail = receivedBytes();
-    lastHead = tail;
   }
 }
 
@@ -276,6 +283,9 @@ void releaseWire() {
   setLine(GPIO_Mode_Out_OD);
   USART_Cmd(USART1, DISABLE);
   currentBaud = 0;
+  // Discard unread replies after stopping the receiver.
+  tail = receivedBytes();
+  lastHead = tail;
 }
 
 bool receiveError() {
