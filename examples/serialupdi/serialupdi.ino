@@ -15,7 +15,9 @@
 
 const uint32_t LED_TIME_MS = 40;
 const uint32_t BREAK_RECOVERY_MS = 100;
-const uint32_t TIMER_HZ = 12000000;
+uint32_t currentBaud;
+uint8_t replies[512];
+size_t tail;
 const uint16_t WIRE_PIN = GPIO_Pin_6;
 uint32_t lastTX, lastRX, breakEnd;
 bool txOn, rxOn;
@@ -23,7 +25,8 @@ bool recovering;
 
 void setup() {
   Serial.begin(115200);
-  RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO | RCC_APB2Periph_GPIOB, ENABLE);
+  RCC_APB2PeriphClockCmd(RCC_APB2Periph_AFIO | RCC_APB2Periph_GPIOB |
+                         RCC_APB2Periph_USART1, ENABLE);
   // Free PA13 and PA14 for the two yellow LEDs.
   GPIO_PinRemapConfig(GPIO_Remap_SWJ_Disable, ENABLE);
   pinMode(LED_TX, OUTPUT);
@@ -31,28 +34,24 @@ void setup() {
   digitalWrite(LED_TX, LOW);
   digitalWrite(LED_RX, LOW);
 
-  // Only pull PB6 low or release it. The AVR supplies the pull-up.
+  // Single-wire USART1 on PB6 (QT yellow). The AVR supplies the pull-up.
+  GPIO_PinRemapConfig(GPIO_Remap_USART1, ENABLE);
   GPIO_SetBits(GPIOB, WIRE_PIN);
-  GPIO_InitTypeDef pin = {};
-  pin.GPIO_Pin = WIRE_PIN;
-  pin.GPIO_Speed = GPIO_Speed_10MHz;
-  pin.GPIO_Mode = GPIO_Mode_Out_OD;
-  GPIO_Init(GPIOB, &pin);
+  setLine(GPIO_Mode_Out_OD);
 
-  // PB6 is TIM4 channel 1. Timestamp each start bit in hardware so USB
-  // interrupt latency doesn't move the sampling point at higher speeds.
-  RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM4, ENABLE);
-  TIM_TimeBaseInitTypeDef timer = {};
-  timer.TIM_Prescaler = F_CPU / TIMER_HZ - 1;
-  timer.TIM_Period = 65535;
-  TIM_TimeBaseInit(TIM4, &timer);
-  TIM_ICInitTypeDef capture = {};
-  capture.TIM_Channel = TIM_Channel_1;
-  capture.TIM_ICPolarity = TIM_ICPolarity_Falling;
-  capture.TIM_ICSelection = TIM_ICSelection_DirectTI;
-  capture.TIM_ICPrescaler = TIM_ICPSC_DIV1;
-  TIM_ICInit(TIM4, &capture);
-  TIM_Cmd(TIM4, ENABLE);
+  // Circular RX DMA keeps receiving while the USB host reads the echo.
+  RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
+  DMA_DeInit(DMA1_Channel5);
+  DMA_InitTypeDef dma = {};
+  dma.DMA_PeripheralBaseAddr = (uint32_t)&USART1->DATAR;
+  dma.DMA_MemoryBaseAddr = (uint32_t)replies;
+  dma.DMA_DIR = DMA_DIR_PeripheralSRC;
+  dma.DMA_BufferSize = sizeof(replies);
+  dma.DMA_MemoryInc = DMA_MemoryInc_Enable;
+  dma.DMA_Mode = DMA_Mode_Circular;
+  dma.DMA_Priority = DMA_Priority_High;
+  DMA_Init(DMA1_Channel5, &dma);
+  DMA_Cmd(DMA1_Channel5, ENABLE);
 }
 
 void loop() {
@@ -67,6 +66,17 @@ void loop() {
   }
 
   // AVRDUDE may leave DTR low. Use TinyUSB's FIFOs directly.
+  size_t head = (sizeof(replies) - DMA1_Channel5->CNTR) % sizeof(replies);
+  if (tail != head) {
+    size_t count = head > tail ? head - tail : sizeof(replies) - tail;
+    size_t sent = tud_cdc_write(replies + tail, count);
+    tail = (tail + sent) % sizeof(replies);
+    tud_cdc_write_flush();
+    lastRX = millis();
+    rxOn = true;
+    digitalWrite(LED_RX, HIGH);
+    return;
+  }
   if (!tud_cdc_available() || !tud_cdc_write_available()) {
     return;
   }
@@ -88,10 +98,11 @@ void loop() {
   digitalWrite(LED_TX, HIGH);
   txOn = true;
   lastTX = millis();
-  uint8_t reply[512];
-  size_t received = 0;
   if (baud == 300) {
-    // AVRDUDE uses slow zero frames to recover with a double BREAK.
+    // 300 baud is below the USART range. Hold the line low for a slow zero.
+    setLine(GPIO_Mode_Out_OD);
+    USART_Cmd(USART1, DISABLE);
+    currentBaud = 0;
     GPIOB->BCR = WIRE_PIN;
     delay(30);
     GPIOB->BSHR = WIRE_PIN;
@@ -99,21 +110,61 @@ void loop() {
     breakEnd = millis();
     recovering = true;
   } else {
-    // Use the same USB line coding for the entire request and reply.
-    uint16_t bitTicks = (TIMER_HZ + baud / 2) / baud;
-    for (size_t i = 0; i < count; i++) {
-      sendByte(command[i], bitTicks);
+    if (baud != currentBaud) {
+      configureUART(baud);
     }
-    received = receiveBytes(reply, sizeof(reply), bitTicks);
+    if (!transmit(command, count)) {
+      return;
+    }
   }
-  if (received) {
-    lastRX = millis();
-    rxOn = true;
-    digitalWrite(LED_RX, HIGH);
-  }
-  // SerialUPDI adapters echo host bytes before forwarding the AVR reply.
+  // SerialUPDI expects the host bytes echoed before any target reply.
   forwardBytes(command, count);
-  forwardBytes(reply, received);
+}
+
+void setLine(GPIOMode_TypeDef mode) {
+  GPIO_InitTypeDef pin = {};
+  pin.GPIO_Pin = WIRE_PIN;
+  pin.GPIO_Speed = GPIO_Speed_10MHz;
+  pin.GPIO_Mode = mode;
+  GPIO_Init(GPIOB, &pin);
+}
+
+void configureUART(uint32_t baud) {
+  USART_DeInit(USART1);
+  USART_InitTypeDef uart = {};
+  uart.USART_BaudRate = baud;
+  uart.USART_WordLength = USART_WordLength_9b; // Eight data bits plus parity
+  uart.USART_Parity = USART_Parity_Even;
+  uart.USART_StopBits = USART_StopBits_2;
+  uart.USART_Mode = USART_Mode_Tx;
+  USART_Init(USART1, &uart);
+  USART_HalfDuplexCmd(USART1, ENABLE);
+  USART_DMACmd(USART1, USART_DMAReq_Rx, ENABLE);
+  USART_Cmd(USART1, ENABLE);
+  setLine(GPIO_Mode_AF_OD);
+  currentBaud = baud;
+}
+
+bool transmit(const uint8_t *data, size_t length) {
+  // Disable RX during our own frames. Wait through both stop bits before
+  // releasing the wire, then let the AVR take as long as it needs to reply.
+  USART1->CTLR1 = (USART1->CTLR1 & ~USART_Mode_Rx) | USART_Mode_Tx;
+  uint32_t start = millis();
+  for (size_t i = 0; i < length; i++) {
+    while (!(USART1->STATR & USART_FLAG_TXE)) {
+      if (millis() - start >= 100) {
+        return false;
+      }
+    }
+    USART1->DATAR = data[i];
+  }
+  while (!(USART1->STATR & USART_FLAG_TC)) {
+    if (millis() - start >= 100) {
+      return false;
+    }
+  }
+  USART1->CTLR1 = (USART1->CTLR1 & ~USART_Mode_Tx) | USART_Mode_Rx;
+  return true;
 }
 
 void forwardBytes(const uint8_t *data, size_t length) {
@@ -127,75 +178,6 @@ void forwardBytes(const uint8_t *data, size_t length) {
       yield();
     }
   }
-}
-
-// Keep the bit loops in fast flash. All frames are 8E2, LSB first.
-__attribute__((section(".text"), noinline))
-void sendByte(uint8_t data, uint16_t bitTicks) {
-  // Start bit 0, eight data bits, one even parity bit and two stop bits.
-  uint16_t frame = (data << 1) | (__builtin_parity(data) << 9) | 0xC00;
-  noInterrupts();
-  uint16_t edge = TIM4->CNT;
-  for (int bit = 0; bit < 12; bit++) {
-    if (frame & 1) {
-      GPIOB->BSHR = WIRE_PIN;
-    } else {
-      GPIOB->BCR = WIRE_PIN;
-    }
-    frame >>= 1;
-    edge += bitTicks;
-    while ((int16_t)(TIM4->CNT - edge) < 0) {}
-  }
-  interrupts();
-}
-
-__attribute__((section(".text"), noinline))
-size_t receiveBytes(uint8_t *data, size_t capacity, uint16_t bitTicks) {
-  size_t count = 0;
-  // Discard falling edges from our own transmission.
-  TIM4->INTFR = (uint16_t)~(TIM_FLAG_CC1 | TIM_FLAG_CC1OF);
-  while (count < capacity) {
-    // CTRLA.GTVAL defaults to 128 idle bits before the first response.
-    uint32_t waitTicks = 12 * bitTicks;
-    if (count == 0) {
-      waitTicks = 160 * bitTicks;
-    }
-    // At 9600 baud this wait spans several wraps of the 16-bit timer.
-    uint16_t previous = TIM4->CNT;
-    while (!(TIM4->INTFR & TIM_FLAG_CC1)) {
-      uint16_t now = TIM4->CNT;
-      uint16_t elapsed = now - previous;
-      if (elapsed >= waitTicks) {
-        return count;
-      }
-      waitTicks -= elapsed;
-      previous = now;
-    }
-    noInterrupts();
-    uint16_t sample = TIM4->CH1CVR + bitTicks + bitTicks / 2;
-    uint16_t frame = 0;
-    for (int bit = 0; bit < 10; bit++) {
-      while ((int16_t)(TIM4->CNT - sample) < 0) {}
-      if (GPIOB->INDR & WIRE_PIN) {
-        frame |= 1U << bit;
-      }
-      sample += bitTicks;
-    }
-    // Clear data-bit edges during the stop bits, before servicing USB.
-    TIM4->INTFR = (uint16_t)~(TIM_FLAG_CC1 | TIM_FLAG_CC1OF);
-    interrupts();
-    // Check even parity locally so the next start bit is not missed.
-    uint16_t parity = frame & 0x1FF;
-    parity ^= parity >> 8;
-    parity ^= parity >> 4;
-    parity ^= parity >> 2;
-    parity ^= parity >> 1;
-    if (!(frame & 0x200) || (parity & 1)) {
-      return count;
-    }
-    data[count++] = (uint8_t)frame;
-  }
-  return count;
 }
 
 void updateLEDs() {
