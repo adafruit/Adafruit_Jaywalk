@@ -12,6 +12,7 @@
 // TX shows host traffic. RX lights only for replies from the AVR.
 
 #include <Adafruit_TinyUSB.h>
+#include "device/usbd_pvt.h"
 
 const uint32_t LED_TIME_MS = 40;
 const uint32_t BREAK_RECOVERY_MS = 100;
@@ -27,7 +28,6 @@ uint32_t lastTX, lastRX, breakEnd;
 bool txOn, rxOn;
 bool recovering;
 bool dmaReady;
-bool hadDTR;
 
 extern "C" void DMA1_Channel5_IRQHandler(void)
     __attribute__((interrupt("WCH-Interrupt-fast")));
@@ -70,7 +70,8 @@ void setup() {
 
 void loop() {
   updateLEDs();
-  if (!bridgeReady()) {
+  // TinyUSB can retain its FIFOs between a bus reset and the next mount.
+  if (!tud_cdc_ready()) {
     return;
   }
   // Keep servicing USB while the AVR recovers from a slow BREAK. An
@@ -194,21 +195,40 @@ void loop() {
   tud_cdc_write_flush();
 }
 
-bool bridgeReady() {
-  // TinyUSB can retain its FIFOs between a bus reset and the next mount.
-  if (!tud_cdc_ready()) {
+// A close and reopen can both happen inside one tud_task() call. Handle each
+// acknowledged DTR drop before TinyUSB processes the next host packet.
+bool cdcControl(uint8_t rhport, uint8_t stage,
+                const tusb_control_request_t *request) {
+  bool closing = stage == CONTROL_STAGE_ACK &&
+                 request->bRequest == CDC_REQUEST_SET_CONTROL_LINE_STATE &&
+                 !(request->wValue & CDC_CONTROL_LINE_STATE_DTR) &&
+                 (tud_cdc_get_line_state() & CDC_CONTROL_LINE_STATE_DTR);
+  // Keep Adafruit TinyUSB's line-state callback and 1200-baud boot entry.
+  if (!cdcd_control_xfer_cb(rhport, stage, request)) {
     return false;
   }
-  // Some hosts never assert DTR. Detect a falling edge and leave TinyUSB's
-  // line-state callback in charge of 1200-baud bootloader entry.
-  bool dtr = Serial.dtr();
-  bool closed = hadDTR && !dtr;
-  hadDTR = dtr;
-  if (closed) {
+  if (closing) {
     abortTransfer();
-    return false;
   }
   return true;
+}
+
+extern "C" const usbd_class_driver_t *usbd_app_driver_get_cb(uint8_t *count) {
+  // Application drivers get first choice of interfaces. The built-in CDC
+  // driver still initializes and resets its buffers, so do that only once.
+  static const usbd_class_driver_t driver = {
+      .name = "SerialUPDI",
+      .init = []() {},
+      .deinit = nullptr,
+      .reset = [](uint8_t) {},
+      .open = cdcd_open,
+      .control_xfer_cb = cdcControl,
+      .xfer_cb = cdcd_xfer_cb,
+      .xfer_isr = nullptr,
+      .sof = nullptr,
+  };
+  *count = 1;
+  return &driver;
 }
 
 bool waitDuringBreak(uint32_t duration) {
@@ -216,7 +236,7 @@ bool waitDuringBreak(uint32_t duration) {
   uint32_t start = millis();
   while (millis() - start < duration) {
     yield();
-    if (!recovering || !bridgeReady()) {
+    if (!recovering || !tud_cdc_ready()) {
       return false;
     }
   }
@@ -235,7 +255,6 @@ void resetTransfer() {
 
 extern "C" void tud_mount_cb(void) {
   // TinyUSB has already cleared both CDC FIFOs for the new session.
-  hadDTR = false;
   resetTransfer();
 }
 
