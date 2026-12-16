@@ -27,6 +27,7 @@ uint32_t lastTX, lastRX, breakEnd;
 bool txOn, rxOn;
 bool recovering;
 bool dmaReady;
+bool hadDTR;
 
 extern "C" void DMA1_Channel5_IRQHandler(void)
     __attribute__((interrupt("WCH-Interrupt-fast")));
@@ -69,6 +70,9 @@ void setup() {
 
 void loop() {
   updateLEDs();
+  if (!bridgeReady()) {
+    return;
+  }
   // Keep servicing USB while the AVR recovers from a slow BREAK. An
   // immediate SYNC after changing the baud rate can miss the first reply.
   if (recovering) {
@@ -80,6 +84,10 @@ void loop() {
 
   // Show activity when DMA receives bytes, even if USB is backed up.
   uint32_t head = receivedBytes();
+  if (receiveError()) {
+    abortTransfer();
+    return;
+  }
   if (head != lastHead) {
     lastHead = head;
     lastRX = millis();
@@ -104,11 +112,11 @@ void loop() {
       count = room;
     }
     if (count) {
-      // DMA can lap us during the copy. Check before committing bytes to USB.
+      // Check for DMA overrun and USART errors again before committing to USB.
       for (size_t i = 0; i < count; i++) {
         packet[i] = replies[(tail + i) % sizeof(replies)];
       }
-      if (receivedBytes() - tail > sizeof(replies)) {
+      if (receivedBytes() - tail > sizeof(replies) || receiveError()) {
         abortTransfer();
         return;
       }
@@ -154,12 +162,15 @@ void loop() {
   if (baud == 300) {
     // 300 baud is below the USART range. Hold the line low for a slow zero.
     releaseWire();
-    GPIOB->BCR = WIRE_PIN;
-    delay(30);
-    GPIOB->BSHR = WIRE_PIN;
-    delay(4);
-    breakEnd = millis();
     recovering = true;
+    GPIOB->BCR = WIRE_PIN;
+    bool connected = waitDuringBreak(30);
+    GPIOB->BSHR = WIRE_PIN;
+    if (!connected || !waitDuringBreak(4)) {
+      recovering = false;
+      return;
+    }
+    breakEnd = millis();
   } else {
     if (baud != currentBaud) {
       configureUART(baud);
@@ -174,9 +185,38 @@ void loop() {
   tud_cdc_write_flush();
 }
 
-extern "C" void tud_mount_cb(void) {
-  // TinyUSB starts a new session with an empty RX FIFO.
+bool bridgeReady() {
+  // TinyUSB can retain its FIFOs between a bus reset and the next mount.
+  if (!tud_cdc_ready()) {
+    return false;
+  }
+  // Some hosts never assert DTR. Detect a falling edge and leave TinyUSB's
+  // line-state callback in charge of 1200-baud bootloader entry.
+  bool dtr = Serial.dtr();
+  bool closed = hadDTR && !dtr;
+  hadDTR = dtr;
+  if (closed) {
+    abortTransfer();
+    return false;
+  }
+  return true;
+}
+
+bool waitDuringBreak(uint32_t duration) {
+  // Watch for a port close or remount even during the slow pulse.
+  uint32_t start = millis();
+  while (millis() - start < duration) {
+    yield();
+    if (!recovering || !bridgeReady()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void resetTransfer() {
   queuedBytes = 0;
+  recovering = false;
   // A USB reset can leave Jaywalk powered. Stop late replies and skip
   // unread bytes. The first mount can happen before DMA is initialized.
   if (dmaReady) {
@@ -184,6 +224,12 @@ extern "C" void tud_mount_cb(void) {
     tail = receivedBytes();
     lastHead = tail;
   }
+}
+
+extern "C" void tud_mount_cb(void) {
+  // TinyUSB has already cleared both CDC FIFOs for the new session.
+  hadDTR = false;
+  resetTransfer();
 }
 
 extern "C" void tud_cdc_rx_cb(uint8_t itf) {
@@ -232,12 +278,18 @@ void releaseWire() {
   currentBaud = 0;
 }
 
+bool receiveError() {
+  // DMA stores only the data. On any receive fault, stop the USART until
+  // the next command reinitializes it and clears the latched error flags.
+  const uint16_t errors =
+      USART_FLAG_PE | USART_FLAG_FE | USART_FLAG_NE | USART_FLAG_ORE;
+  return currentBaud && (USART1->STATR & errors);
+}
+
 void abortTransfer() {
-  releaseWire();
-  tail = receivedBytes();
+  resetTransfer();
   // Drop stale commands and unsent replies. An IN packet already on the
   // wire cannot be recalled.
-  queuedBytes = 0;
   tud_cdc_read_flush();
   tud_cdc_write_clear();
 }
