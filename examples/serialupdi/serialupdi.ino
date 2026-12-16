@@ -26,6 +26,7 @@ const uint16_t WIRE_PIN = GPIO_Pin_6;
 uint32_t lastTX, lastRX, breakEnd;
 bool txOn, rxOn;
 bool recovering;
+bool dmaReady;
 
 extern "C" void DMA1_Channel5_IRQHandler(void)
     __attribute__((interrupt("WCH-Interrupt-fast")));
@@ -63,6 +64,7 @@ void setup() {
   DMA_ITConfig(DMA1_Channel5, DMA_IT_TC, ENABLE);
   NVIC_EnableIRQ(DMA1_Channel5_IRQn);
   DMA_Cmd(DMA1_Channel5, ENABLE);
+  dmaReady = true;
 }
 
 void loop() {
@@ -175,6 +177,13 @@ void loop() {
 extern "C" void tud_mount_cb(void) {
   // TinyUSB starts a new session with an empty RX FIFO.
   queuedBytes = 0;
+  // A USB reset can leave Jaywalk powered. Stop late replies and skip
+  // unread bytes. The first mount can happen before DMA is initialized.
+  if (dmaReady) {
+    releaseWire();
+    tail = receivedBytes();
+    lastHead = tail;
+  }
 }
 
 extern "C" void tud_cdc_rx_cb(uint8_t itf) {
