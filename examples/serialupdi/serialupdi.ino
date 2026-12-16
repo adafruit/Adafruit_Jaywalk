@@ -17,7 +17,7 @@ const uint32_t LED_TIME_MS = 40;
 const uint32_t BREAK_RECOVERY_MS = 100;
 uint32_t currentBaud;
 uint8_t replies[512];
-size_t tail;
+size_t tail, lastHead;
 const uint16_t WIRE_PIN = GPIO_Pin_6;
 uint32_t lastTX, lastRX, breakEnd;
 bool txOn, rxOn;
@@ -65,24 +65,43 @@ void loop() {
     recovering = false;
   }
 
-  // AVRDUDE may leave DTR low. Use TinyUSB's FIFOs directly.
+  // Show activity when DMA receives bytes, even if USB is backed up.
   size_t head = (sizeof(replies) - DMA1_Channel5->CNTR) % sizeof(replies);
-  if (tail != head) {
-    size_t count = head > tail ? head - tail : sizeof(replies) - tail;
-    size_t sent = tud_cdc_write(replies + tail, count);
-    tail = (tail + sent) % sizeof(replies);
-    tud_cdc_write_flush();
+  if (head != lastHead) {
+    lastHead = head;
     lastRX = millis();
     rxOn = true;
     digitalWrite(LED_RX, HIGH);
+  }
+
+  // With DTR low TinyUSB can overwrite queued bytes. Leave unsent replies
+  // in the DMA ring and retry on the next pass through loop().
+  size_t room = tud_cdc_write_available();
+  if (tail != head) {
+    size_t count = head > tail ? head - tail : sizeof(replies) - tail;
+    if (count > room) {
+      count = room;
+    }
+    if (count) {
+      size_t sent = tud_cdc_write(replies + tail, count);
+      tail = (tail + sent) % sizeof(replies);
+    }
+    tud_cdc_write_flush();
     return;
   }
-  if (!tud_cdc_available() || !tud_cdc_write_available()) {
+
+  // Reserve space for the entire echo before sending anything to the AVR.
+  // This loop is the only writer to the USB TX FIFO.
+  uint8_t command[64];
+  size_t count = tud_cdc_available();
+  if (count > sizeof(command)) {
+    count = sizeof(command);
+  }
+  if (!count || count > room) {
     return;
   }
   uint32_t baud = Serial.baud();
-  uint8_t command[64];
-  size_t count = tud_cdc_read(command, sizeof(command));
+  count = tud_cdc_read(command, count);
   if (count == 0) {
     return;
   }
@@ -118,7 +137,8 @@ void loop() {
     }
   }
   // SerialUPDI expects the host bytes echoed before any target reply.
-  forwardBytes(command, count);
+  tud_cdc_write(command, count);
+  tud_cdc_write_flush();
 }
 
 void setLine(GPIOMode_TypeDef mode) {
@@ -165,19 +185,6 @@ bool transmit(const uint8_t *data, size_t length) {
   }
   USART1->CTLR1 = (USART1->CTLR1 & ~USART_Mode_Tx) | USART_Mode_Rx;
   return true;
-}
-
-void forwardBytes(const uint8_t *data, size_t length) {
-  uint32_t started = millis();
-  while (length && millis() - started < 100) {
-    size_t sent = tud_cdc_write(data, length);
-    tud_cdc_write_flush();
-    data += sent;
-    length -= sent;
-    if (!sent) {
-      yield();
-    }
-  }
 }
 
 void updateLEDs() {
