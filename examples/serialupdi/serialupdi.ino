@@ -16,6 +16,9 @@
 const uint32_t LED_TIME_MS = 40;
 const uint32_t BREAK_RECOVERY_MS = 100;
 uint32_t currentBaud;
+// Keep the bytes in TinyUSB's RX FIFO and remember their original line speed.
+uint32_t queuedBaud[CFG_TUD_CDC_RX_BUFSIZE];
+size_t baudTail, queuedBytes;
 volatile uint8_t replies[512];
 volatile uint32_t dmaWraps;
 uint32_t tail, lastHead;
@@ -115,16 +118,15 @@ void loop() {
 
   // Reserve space for the entire echo before sending anything to the AVR.
   // This loop is the only writer to the USB TX FIFO.
-  size_t count = tud_cdc_available();
-  if (!count || !room) {
+  if (!queuedBytes || !room) {
     return;
   }
-  uint32_t baud = Serial.baud();
-  if (baud == 300) {
-    // A double BREAK can arrive in one USB packet. Echo each zero separately.
-    count = 1;
-  } else if (count > sizeof(packet)) {
-    count = sizeof(packet);
+  // Never combine different speeds. Each 300-baud zero needs its own BREAK.
+  uint32_t baud = queuedBaud[baudTail];
+  size_t count = 1;
+  while (baud != 300 && count < queuedBytes && count < sizeof(packet) &&
+         queuedBaud[(baudTail + count) % CFG_TUD_CDC_RX_BUFSIZE] == baud) {
+    count++;
   }
   if (count > room) {
     return;
@@ -133,6 +135,8 @@ void loop() {
   if (count == 0) {
     return;
   }
+  baudTail = (baudTail + count) % CFG_TUD_CDC_RX_BUFSIZE;
+  queuedBytes -= count;
 
   // Leave 1200-baud bootloader entry to TinyUSB.
   if (baud == 300) {
@@ -168,6 +172,25 @@ void loop() {
   tud_cdc_write_flush();
 }
 
+extern "C" void tud_mount_cb(void) {
+  // TinyUSB starts a new session with an empty RX FIFO.
+  queuedBytes = 0;
+}
+
+extern "C" void tud_cdc_rx_cb(uint8_t itf) {
+  if (itf != 0) {
+    return;
+  }
+  // This callback runs in TinyUSB's task. A later baud change must not
+  // reinterpret bytes waiting for USB space or the BREAK recovery delay.
+  size_t available = tud_cdc_available();
+  uint32_t baud = Serial.baud();
+  while (queuedBytes < available) {
+    queuedBaud[(baudTail + queuedBytes) % CFG_TUD_CDC_RX_BUFSIZE] = baud;
+    queuedBytes++;
+  }
+}
+
 extern "C" void DMA1_Channel5_IRQHandler(void) {
   if (DMA_GetITStatus(DMA1_IT_TC5)) {
     DMA_ClearITPendingBit(DMA1_IT_TC5);
@@ -201,10 +224,13 @@ void releaseWire() {
 }
 
 void abortTransfer() {
-  // Let the host time out instead of sending a partial reply or stale command.
   releaseWire();
   tail = receivedBytes();
+  // Drop stale commands and unsent replies. An IN packet already on the
+  // wire cannot be recalled.
+  queuedBytes = 0;
   tud_cdc_read_flush();
+  tud_cdc_write_clear();
 }
 
 void setLine(GPIOMode_TypeDef mode) {
