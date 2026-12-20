@@ -4,6 +4,8 @@ Turn an Adafruit Jaywalk into a CMSIS-DAP v2 USB debug probe. OpenOCD can use th
 
 The CMSIS-DAP firmware appears over USB as **Jaywalk UART CMSIS-DAP** (`239A:8189`). Yellow TX pulses during debug transfers and RX pulses when the target returns data. Opening and closing the USB serial port at 1200 baud enters TinyUF2.
 
+For a 3.3 V CH32V003, try [funprog](examples/funprog/funprog.ino) with [minichlink](https://github.com/cnlohr/ch32fun/tree/master/minichlink). Connect PD1 to SWDIO, share ground and add a 4.7 kΩ pull-up to 3.3 V if the board lacks one. The QT connector remains available for UART.
+
 For a CH32V407 or CH32V467 target, load the [WCH-LinkE-compatible probe example](examples/wch_link_probe) to use `wlink` over SWIO. This firmware uses USB ID `1A86:8010`. Double-click RESET to switch firmware again.
 
 For a supported STM32F4 target, load the [drag-and-drop programmer](examples/dragdrop_programmer). Connect the target to the 10-pin header and copy its firmware `.bin` to the **JAYWALK** drive. Read `DETAILS.TXT` for the programming result. The USB serial port bridges the QT connector. This example was adapted from [Liz's original QT Py programmer](https://github.com/adafruit/Adafruit_DAP/pull/54).
