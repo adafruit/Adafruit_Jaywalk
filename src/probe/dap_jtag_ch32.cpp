@@ -221,7 +221,7 @@ static void begin_dr(void) {
   }
 }
 
-// One DPACC, APACC or ABORT scan. A read returns the result of the scan
+// One DPACC or APACC scan. A read returns the result of the scan
 // before it, so callers collect the last value from RDBUFF.
 static uint8_t scan_dp(uint8_t ir, uint8_t request, uint32_t *data) {
   write_ir(ir);
@@ -331,6 +331,7 @@ static uint16_t jtag_transfer(const uint8_t *req, uint16_t len, uint8_t *resp) {
         ack = DAP_TRANSFER_INVALID; // More reads than one reply can hold.
       }
       if (ack != DAP_TRANSFER_OK) {
+        done--; // The pending read has no value to return.
         break;
       }
       put_word(&resp[out], data);
@@ -341,8 +342,8 @@ static uint16_t jtag_transfer(const uint8_t *req, uint16_t len, uint8_t *resp) {
         continue;
       }
     }
-    wrote = false;
     if (match) {
+      wrote = false;
       unsigned tries = 0;
       do {
         data = 0;
@@ -356,6 +357,7 @@ static uint16_t jtag_transfer(const uint8_t *req, uint16_t len, uint8_t *resp) {
         ack |= DAP_TRANSFER_MISMATCH;
       }
     } else if (read) {
+      wrote = false;
       data = 0;
       ack = scan_request(request, &data);
       pending = ack == DAP_TRANSFER_OK;
@@ -374,11 +376,14 @@ static uint16_t jtag_transfer(const uint8_t *req, uint16_t len, uint8_t *resp) {
   if (ack == DAP_TRANSFER_OK && (pending || wrote)) {
     ack = read_rdbuff(&data); // Also waits for the last write to finish.
     if (pending) {
-      if (out + 4 > DAP_CONFIG_PACKET_SIZE) {
+      if (ack == DAP_TRANSFER_OK && out + 4 > DAP_CONFIG_PACKET_SIZE) {
         ack = DAP_TRANSFER_INVALID;
-      } else {
+      }
+      if (ack == DAP_TRANSFER_OK) {
         put_word(&resp[out], data);
         out += 4;
+      } else {
+        done--;
       }
     }
   }
@@ -530,8 +535,10 @@ uint16_t dap_host_jtag_request(uint8_t *req, uint16_t len, uint8_t *resp) {
   }
   case ID_DAP_WRITE_ABORT:
     if (len >= 6 && select_tap(req[1])) {
-      uint32_t data = get_word(&req[2]);
-      scan_dp(IR_ABORT, 0, &data); // This scan has no meaningful reply.
+      write_ir(IR_ABORT);
+      begin_dr();
+      shift_data(0, 3); // The reply is not an ACK, so scan only once.
+      shift_register(get_word(&req[2]), 32, tap_count - tap_index - 1);
       resp[1] = DAP_OK;
     }
     return 2;
