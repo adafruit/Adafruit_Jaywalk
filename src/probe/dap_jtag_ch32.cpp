@@ -331,7 +331,6 @@ static uint16_t jtag_transfer(const uint8_t *req, uint16_t len, uint8_t *resp) {
         ack = DAP_TRANSFER_INVALID; // More reads than one reply can hold.
       }
       if (ack != DAP_TRANSFER_OK) {
-        done--; // The pending read has no value to return.
         break;
       }
       put_word(&resp[out], data);
@@ -382,10 +381,12 @@ static uint16_t jtag_transfer(const uint8_t *req, uint16_t len, uint8_t *resp) {
       if (ack == DAP_TRANSFER_OK) {
         put_word(&resp[out], data);
         out += 4;
-      } else {
-        done--;
+        pending = false;
       }
     }
+  }
+  if (pending) {
+    done--; // The last read has no value to return.
   }
   resp[1] = done;
   resp[2] = ack;
