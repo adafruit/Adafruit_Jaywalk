@@ -1,6 +1,6 @@
 # Adafruit Jaywalk
 
-Turn an Adafruit Jaywalk into a CMSIS-DAP v2 USB debug probe. OpenOCD can use the 10-pin header for SWD or four-wire JTAG. pyOCD can use SWD and read UART-encoded SWO trace. The 96 MHz TinyUF2 firmware supports nominal 1, 2 and 4 MHz debug clocks.
+Turn an Adafruit Jaywalk into a CMSIS-DAP v2 USB debug probe. OpenOCD, pyOCD and probe-rs can use the 10-pin header for SWD or four-wire JTAG. pyOCD can also read UART-encoded SWO trace. The 96 MHz TinyUF2 firmware supports nominal 1, 2 and 4 MHz debug clocks.
 
 The CMSIS-DAP firmware appears over USB as **Jaywalk UART CMSIS-DAP** (`239A:8189`). Yellow TX pulses during debug transfers and RX pulses when the target returns data. Opening and closing the USB serial port at 1200 baud enters TinyUF2.
 
