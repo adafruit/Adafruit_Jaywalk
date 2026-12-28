@@ -197,6 +197,9 @@ void Adafruit_USBD_WCHLink::task(void) {
 void Adafruit_USBD_WCHLink::handleCommand(const uint8_t *packet, int length) {
   _commands++;
   _lastCommandMillis = millis();
+  // wlink exits on a stalled read without clearing it, so the next command
+  // clears it here.
+  wch_link_usb_clear_data_stall();
   if (length < 3 || packet[0] != REQUEST || packet[2] + 3 > length) {
     replyError(length >= 2 ? packet[1] : 0);
     return;
@@ -619,8 +622,8 @@ void Adafruit_USBD_WCHLink::handleProgram(uint8_t subcommand) {
 /** Stream the read region on the data endpoint, each word big endian. Reads
  * go in chunks with the fast reader, falling back to the checked block read
  * if a chunk fails its check.
- * @return False if both reads failed or the host stopped reading; the stream
- * then ends short. */
+ * @return False if both reads failed or the host stopped reading; the data
+ * endpoint then stalls, so a host still waiting gets an error. */
 bool Adafruit_USBD_WCHLink::sendMemory(void) {
   static uint8_t chunk[READ_CHUNK_SIZE];
   for (uint32_t offset = 0; offset < _readLength; offset += sizeof(chunk)) {
@@ -628,6 +631,7 @@ bool Adafruit_USBD_WCHLink::sendMemory(void) {
     uint32_t count = min((uint32_t)sizeof(chunk), _readLength - offset);
     if (!_programmer->readMemoryFast(address, chunk, count) &&
         !_programmer->dap_read_block(address, chunk, count)) {
+      wch_link_usb_stall_data();
       return false;
     }
     for (uint32_t word = 0; word < count; word += 4) {
@@ -636,6 +640,7 @@ bool Adafruit_USBD_WCHLink::sendMemory(void) {
     for (uint32_t sent = 0; sent < count; sent += WCH_LINK_PACKET_SIZE) {
       uint32_t length = min((uint32_t)WCH_LINK_PACKET_SIZE, count - sent);
       if (!sendWithin(wch_link_usb_send_data, chunk + sent, length)) {
+        wch_link_usb_stall_data();
         return false;
       }
     }
