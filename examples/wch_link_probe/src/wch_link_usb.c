@@ -29,6 +29,8 @@ static uint8_t _itf_num = 0xFF; // interface number assigned at enumeration
 static volatile bool _mounted = false;
 static endpoint_pair_t _command; // 0x01 / 0x81
 static endpoint_pair_t _data;    // 0x02 / 0x82
+// Stall the data IN endpoint once the packet being sent is out.
+static volatile bool _stall_data_next = false;
 /// @endcond
 
 void wch_link_usb_set_interface(uint8_t itf) { _itf_num = itf; }
@@ -79,15 +81,20 @@ bool wch_link_usb_send_data(const uint8_t *data, uint16_t len) {
   return send_packet(&_data, data, len);
 }
 
-bool wch_link_usb_stall_data(void) {
-  if (!_mounted || _data.tx_busy) {
-    return false;
+static void stall_data_if_sent(void) {
+  if (_mounted && _stall_data_next && !_data.tx_busy) {
+    _stall_data_next = false;
+    usbd_edpt_stall(_rhport, _data.ep_in);
   }
-  usbd_edpt_stall(_rhport, _data.ep_in);
-  return true;
+}
+
+void wch_link_usb_stall_data(void) {
+  _stall_data_next = true;
+  stall_data_if_sent();
 }
 
 void wch_link_usb_clear_data_stall(void) {
+  _stall_data_next = false;
   if (_mounted && usbd_edpt_stalled(_rhport, _data.ep_in)) {
     usbd_edpt_clear_stall(_rhport, _data.ep_in);
   }
@@ -101,6 +108,7 @@ static void reset_pair(endpoint_pair_t *pair) {
 
 static void reset_state(void) {
   _mounted = false;
+  _stall_data_next = false;
   reset_pair(&_command);
   reset_pair(&_data);
 }
@@ -179,6 +187,7 @@ static bool wch_link_xfer_cb(uint8_t rhport, uint8_t ep_addr,
   }
   if (ep_addr == _data.ep_in) {
     _data.tx_busy = false;
+    stall_data_if_sent();
     return true;
   }
   return false;

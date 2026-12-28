@@ -92,18 +92,6 @@ bool sendWithin(bool (*send)(const uint8_t *, uint16_t), const uint8_t *data,
   return true;
 }
 
-/** Stall the data endpoint once the last packet is out, so a host waiting
- * for more data gets an error. */
-void stallData(void) {
-  uint32_t started = millis();
-  while (!wch_link_usb_stall_data()) {
-    if (!wch_link_usb_mounted() || millis() - started > SEND_TIMEOUT_MS) {
-      return;
-    }
-    yield();
-  }
-}
-
 uint32_t readLittleEndian(const uint8_t *bytes) {
   return ((uint32_t)bytes[3] << 24) | ((uint32_t)bytes[2] << 16) |
          ((uint32_t)bytes[1] << 8) | bytes[0];
@@ -634,8 +622,8 @@ void Adafruit_USBD_WCHLink::handleProgram(uint8_t subcommand) {
 /** Stream the read region on the data endpoint, each word big endian. Reads
  * go in chunks with the fast reader, falling back to the checked block read
  * if a chunk fails its check.
- * @return False if both reads failed, which stalls the data endpoint, or if
- * the host stopped reading. */
+ * @return False if both reads failed or the host stopped reading; the data
+ * endpoint then stalls, so a host still waiting gets an error. */
 bool Adafruit_USBD_WCHLink::sendMemory(void) {
   static uint8_t chunk[READ_CHUNK_SIZE];
   for (uint32_t offset = 0; offset < _readLength; offset += sizeof(chunk)) {
@@ -643,7 +631,7 @@ bool Adafruit_USBD_WCHLink::sendMemory(void) {
     uint32_t count = min((uint32_t)sizeof(chunk), _readLength - offset);
     if (!_programmer->readMemoryFast(address, chunk, count) &&
         !_programmer->dap_read_block(address, chunk, count)) {
-      stallData();
+      wch_link_usb_stall_data();
       return false;
     }
     for (uint32_t word = 0; word < count; word += 4) {
@@ -652,6 +640,7 @@ bool Adafruit_USBD_WCHLink::sendMemory(void) {
     for (uint32_t sent = 0; sent < count; sent += WCH_LINK_PACKET_SIZE) {
       uint32_t length = min((uint32_t)WCH_LINK_PACKET_SIZE, count - sent);
       if (!sendWithin(wch_link_usb_send_data, chunk + sent, length)) {
+        wch_link_usb_stall_data();
         return false;
       }
     }
