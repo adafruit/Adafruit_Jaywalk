@@ -79,6 +79,20 @@ bool wch_link_usb_send_data(const uint8_t *data, uint16_t len) {
   return send_packet(&_data, data, len);
 }
 
+bool wch_link_usb_stall_data(void) {
+  if (!_mounted || _data.tx_busy) {
+    return false;
+  }
+  usbd_edpt_stall(_rhport, _data.ep_in);
+  return true;
+}
+
+void wch_link_usb_clear_data_stall(void) {
+  if (_mounted && usbd_edpt_stalled(_rhport, _data.ep_in)) {
+    usbd_edpt_clear_stall(_rhport, _data.ep_in);
+  }
+}
+
 static void reset_pair(endpoint_pair_t *pair) {
   pair->rx_ready = false;
   pair->rx_len = 0;

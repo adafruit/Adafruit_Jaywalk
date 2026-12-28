@@ -59,6 +59,13 @@ void wch_link_usb_release_data(void);
  * @return False if a packet is still being sent or the length is too long.
  */
 bool wch_link_usb_send_data(const uint8_t *data, uint16_t len);
+/*!
+ * @brief Stall the data IN endpoint, so the host's pending read fails.
+ * @return False if a packet is still being sent or USB is not mounted.
+ */
+bool wch_link_usb_stall_data(void);
+/*! @brief Clear a data IN stall the host has not cleared itself. */
+void wch_link_usb_clear_data_stall(void);
 
 #ifdef __cplusplus
 }
