@@ -200,6 +200,7 @@ void Adafruit_USBD_WCHLink::handleCommand(const uint8_t *packet, int length) {
   // wlink exits on a stalled read without clearing it, so the next command
   // clears it here.
   wch_link_usb_clear_data_stall();
+  wch_link_usb_discard_data();
   if (length < 3 || packet[0] != REQUEST || packet[2] + 3 > length) {
     replyError(length >= 2 ? packet[1] : 0);
     return;

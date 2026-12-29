@@ -66,6 +66,11 @@ bool wch_link_usb_send_data(const uint8_t *data, uint16_t len);
 void wch_link_usb_stall_data(void);
 /*! @brief Cancel a waiting stall, or clear one the host has not cleared. */
 void wch_link_usb_clear_data_stall(void);
+/*!
+ * @brief Empty a data packet that the host never read, for example after
+ *        Ctrl-C, so the next read does not start with old data.
+ */
+void wch_link_usb_discard_data(void);
 
 #ifdef __cplusplus
 }

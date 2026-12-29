@@ -9,6 +9,7 @@
 
 #include "wch_link_usb.h"
 
+#include "device/dcd.h"
 #include "device/usbd_pvt.h"
 #include "tusb.h"
 
@@ -107,6 +108,14 @@ void wch_link_usb_clear_data_stall(void) {
   if (_mounted && usbd_edpt_stalled(_rhport, _data.ep_in)) {
     usbd_edpt_clear_stall(_rhport, _data.ep_in);
     _data_in_odd = false;
+  }
+}
+
+void wch_link_usb_discard_data(void) {
+  if (_mounted && _data.tx_busy) {
+    // usbd refuses a second transfer on a busy endpoint, so ask the driver.
+    // Reusing the queued packet also keeps the data toggle in step.
+    dcd_edpt_xfer(_rhport, _data.ep_in, _data.tx, 0, false);
   }
 }
 
