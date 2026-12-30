@@ -288,6 +288,15 @@ uint32_t dap_host_request(uint8_t *request, uint16_t len, uint8_t *response) {
     } else if (id == DAP_INFO_FW_VER) {
       response[1] = sizeof(protocol_version);
       memcpy(&response[2], protocol_version, sizeof(protocol_version));
+    } else if (id == DAP_INFO_SER_NUM) {
+      // Match the USB serial number (UTF-16, text starts at index 1).
+      uint16_t serial[33];
+      uint8_t count = TinyUSBDevice.getSerialDescriptor(serial);
+      for (uint8_t i = 0; i < count; i++) {
+        response[2 + i] = serial[1 + i];
+      }
+      response[2 + count] = 0;
+      response[1] = count + 1;
     } else if (!((id >= 0x01 && id <= 0x06) || id == 0xF0 || id == 0xFE ||
                  id == 0xFF)) {
       response[1] = 0; // not provided by the engine
